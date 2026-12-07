@@ -3153,6 +3153,10 @@ fn main() -> Result<()> {
 
     instance::announce_running();
 
+    // rustls 0.23.48 oznaczył dostawcę ring jako przestarzały (brak wymiany
+    // kluczy post-kwantowej). Przejście na aws-lc-rs to osobna decyzja: kod C
+    // w zależnościach i większe archiwum źródeł dla PPA.
+    #[allow(deprecated)]
     rustls::crypto::ring::default_provider()
         .install_default()
         .map_err(|_| anyhow!(tr!("Could not set up the rustls crypto provider.")))?;

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.2
+
+Security update: no new features, only dependency updates.
+
+- rustls 0.23.48: fixes RUSTSEC-2026-0285 (TLS 1.3 handshake messages
+  accepted across encryption levels), RUSTSEC-2026-0346 (TLS secrets in
+  `Debug` output), RUSTSEC-2026-0348 (up to 1 GiB allocated before
+  authentication) and RUSTSEC-2026-0349 (downgrade to classical key
+  exchange).
+- rustls-webpki 0.103.17 and webpki-root-certs 1.0.12: distrusted emSign
+  intermediates are no longer accepted (RUSTSEC-2026-0382,
+  RUSTSEC-2026-0383).
+- url 2.5.9 (RUSTSEC-2026-0592), serde_json 1.0.157 (RUSTSEC-2026-0649),
+  tokio 1.54.1 (RUSTSEC-2026-0386), rustix 1.1.6 (RUSTSEC-2026-0486) and
+  pulldown-cmark 0.13.6 (RUSTSEC-2026-0414, RUSTSEC-2026-0433).
+
 ## 0.1.1
 
 - Archives are unpacked part by part while they download, so a download no
