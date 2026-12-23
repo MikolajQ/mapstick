@@ -71,6 +71,10 @@ const USER_MEDIA_PREFIXES: &[&str] = &[
 /// w podawaniu rozmiarów, a exFAT potrzebuje miejsca na metadane.
 pub const SPACE_MARGIN_PERCENT: u64 = 15;
 
+/// Nośnik większy niż typowy pendrive (64 GiB) to raczej dysk z danymi;
+/// interfejs ostrzega przed jego wymazaniem.
+pub const LARGE_MEDIUM_BYTES: u64 = 64 * 1024 * 1024 * 1024;
+
 /// Nośnik, na który wolno pisać.
 #[derive(Debug, Clone)]
 pub struct Medium {
@@ -97,6 +101,21 @@ impl Medium {
         self.filesystem
             .as_deref()
             .is_some_and(|fs| fs.eq_ignore_ascii_case("exfat"))
+    }
+
+    /// Czy nośnik jest większy niż typowy pendrive ([`LARGE_MEDIUM_BYTES`]).
+    pub fn is_large(&self) -> bool {
+        self.total_bytes > LARGE_MEDIUM_BYTES
+    }
+
+    /// Czy formatowanie wymaże cały napęd, a nie tylko ten wolumen.
+    /// Tak jest na macOS dla APFS, który dzieli kontener z innymi wolumenami.
+    pub fn erases_whole_drive(&self) -> bool {
+        cfg!(target_os = "macos")
+            && self
+                .filesystem
+                .as_deref()
+                .is_some_and(|fs| fs.eq_ignore_ascii_case("apfs"))
     }
 
     /// Czy zmieści się `needed` bajtów wraz z zapasem.
@@ -469,5 +488,38 @@ mod tests {
     fn margin_is_added_to_required_space() {
         assert_eq!(with_margin(100), 115);
         assert_eq!(with_margin(0), 0);
+    }
+
+    fn medium_of(total_bytes: u64, filesystem: &str) -> Medium {
+        Medium {
+            id: "x".into(),
+            drive_id: "x".into(),
+            label: String::new(),
+            mount_point: None,
+            filesystem: Some(filesystem.into()),
+            total_bytes,
+            free_bytes: 0,
+            connection: None,
+        }
+    }
+
+    #[test]
+    fn a_drive_of_exactly_64_gib_is_not_large() {
+        assert!(!medium_of(64 * 1024 * 1024 * 1024, "exfat").is_large());
+    }
+
+    #[test]
+    fn one_byte_over_64_gib_is_large() {
+        assert!(medium_of(64 * 1024 * 1024 * 1024 + 1, "exfat").is_large());
+    }
+
+    #[test]
+    fn erases_whole_drive_is_true_for_apfs_only_on_macos() {
+        assert_eq!(
+            medium_of(1, "APFS").erases_whole_drive(),
+            cfg!(target_os = "macos")
+        );
+        assert!(!medium_of(1, "exfat").erases_whole_drive());
+        assert!(!medium_of(1, "msdos").erases_whole_drive());
     }
 }
