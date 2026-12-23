@@ -1,6 +1,6 @@
 name: Release
 
-# Na tag v* buduje paczki dla Linuksa i Windows i zakłada z nich WERSJĘ
+# Na tag v* buduje paczki dla Linuksa, Windows i macOS i zakłada z nich WERSJĘ
 # ROBOCZĄ wydania. Publikuje człowiek, po obejrzeniu — nic nie wychodzi do
 # ludzi samo. Opublikowanie wydania uruchamia distro.yml (PPA i Copr).
 #
@@ -127,6 +127,50 @@ jobs:
             dist/*.zip
             dist/*-setup.exe
 
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Build
+        run: |
+          cargo build --release --locked -p mapstick --target aarch64-apple-darwin
+          cargo build --release --locked -p mapstick --target x86_64-apple-darwin
+
+      # Z tagu; przy próbnym przebiegu ręcznym 0.0.0 (jak w jobie windows).
+      - name: Version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version=0.0.0
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # Aplikacja uniwersalna (lipo) z podpisem ad-hoc, w obrazie .dmg.
+      - name: Package
+        run: |
+          packaging/macos/bundle.sh "$VERSION" dist \
+            target/aarch64-apple-darwin/release/mapstick \
+            target/x86_64-apple-darwin/release/mapstick
+
+      - name: Test the app
+        run: |
+          archs=$(lipo -archs dist/MapStick.app/Contents/MacOS/mapstick)
+          echo "$archs"
+          case "$archs" in *arm64*) ;; *) exit 1 ;; esac
+          case "$archs" in *x86_64*) ;; *) exit 1 ;; esac
+          codesign --verify --deep --strict dist/MapStick.app
+          dist/MapStick.app/Contents/MacOS/mapstick --version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.dmg
+
   # Źródła ze wszystkimi skrzynkami Rusta — z nich budują Launchpad i Copr,
   # które nie mają sieci (distro.yml).
   source:
@@ -146,7 +190,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [linux, windows, source]
+    needs: [linux, windows, macos, source]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
