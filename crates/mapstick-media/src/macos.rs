@@ -1,0 +1,317 @@
+//! Backend macOS: wolumeny z `/Volumes` opisane przez `diskutil`.
+//!
+//! macOS montuje każdy nośnik sam, więc wystarczy przejrzeć `/Volumes` i dla
+//! każdego wpisu zapytać `diskutil` o szczegóły. Wynik (plist) zamieniamy
+//! na JSON przez `plutil`, żeby nie ciągnąć parsera plist.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde::Deserialize;
+
+use crate::{DriveFacts, Error, Medium, Result, Space, check_drive};
+
+/// Katalog, w którym macOS montuje nośniki.
+const VOLUMES: &str = "/Volumes";
+
+/// Magistrale, którymi podłącza się nośnik zanoszony do auta. Reszta
+/// (PCI-Express, Apple Fabric, obrazy dysków…) to dyski wewnętrzne albo
+/// wirtualne.
+const EXTERNAL_BUSES: &[&str] = &["USB", "Secure Digital", "SD", "MMC"];
+
+/// Pola odpowiedzi `diskutil info -plist`, które nas interesują.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+struct VolumeInfo {
+    device_identifier: String,
+    parent_whole_disk: String,
+    volume_name: String,
+    media_name: String,
+    mount_point: String,
+    filesystem_type: String,
+    total_size: u64,
+    bus_protocol: String,
+    internal: bool,
+    system_image: bool,
+    writable_volume: bool,
+}
+
+fn backend<E>(e: E) -> Error
+where
+    E: std::error::Error + Send + Sync + 'static,
+{
+    Error::Backend(Box::new(e))
+}
+
+fn parse_info(json: &[u8]) -> Result<VolumeInfo> {
+    serde_json::from_slice(json).map_err(backend)
+}
+
+/// Fakty o wolumenie dla wspólnej reguły dopuszczania napędów.
+///
+/// Magistralę uznajemy za zewnętrzną tylko wtedy, gdy `diskutil` nie
+/// zgłasza napędu jako wewnętrznego — wtedy `check_drive` odrzuci resztę.
+fn facts(info: &VolumeInfo) -> DriveFacts {
+    let external = !info.internal
+        && EXTERNAL_BUSES
+            .iter()
+            .any(|b| b.eq_ignore_ascii_case(info.bus_protocol.trim()));
+
+    DriveFacts {
+        connection: external.then(|| info.bus_protocol.trim().to_lowercase()),
+        mount_points: if info.mount_point.is_empty() {
+            Vec::new()
+        } else {
+            vec![PathBuf::from(&info.mount_point)]
+        },
+        has_system_hint: info.system_image,
+        has_efi_partition: false,
+    }
+}
+
+/// Wolumen, który wolno pokazać; `None`, gdy nie nadaje się na cel zapisu.
+fn medium_from(info: &VolumeInfo, space: Space) -> Option<Medium> {
+    let facts = facts(info);
+
+    if let Err(reason) = check_drive(&facts) {
+        tracing::debug!(
+            "Skipping {} ({}): {}",
+            info.device_identifier,
+            info.volume_name,
+            reason.reason()
+        );
+        return None;
+    }
+
+    // Do wolumenu tylko do odczytu ani bez punktu montowania nic nie zapiszemy.
+    if !info.writable_volume || info.mount_point.is_empty() {
+        tracing::debug!(
+            "Skipping {} ({}): read-only or not mounted",
+            info.device_identifier,
+            info.volume_name
+        );
+        return None;
+    }
+
+    let label = if info.media_name.trim().is_empty() {
+        info.volume_name.clone()
+    } else {
+        info.media_name.clone()
+    };
+
+    Some(Medium {
+        id: info.device_identifier.clone(),
+        drive_id: info.parent_whole_disk.clone(),
+        label,
+        mount_point: Some(PathBuf::from(&info.mount_point)),
+        filesystem: (!info.filesystem_type.is_empty()).then(|| info.filesystem_type.to_lowercase()),
+        total_bytes: info.total_size,
+        free_bytes: space.free,
+        connection: facts.connection,
+    })
+}
+
+pub fn space_for(path: &Path) -> Result<Space> {
+    let stat = rustix::fs::statvfs(path).map_err(|e| Error::Space(path.to_owned(), e.into()))?;
+
+    let unit = stat.f_frsize;
+
+    Ok(Space {
+        total: stat.f_blocks.saturating_mul(unit),
+        free: stat.f_bavail.saturating_mul(unit),
+    })
+}
+
+/// Pyta `diskutil` o wolumen i zamienia plist na JSON przez `plutil`.
+/// Argumenty idą osobno, bez powłoki.
+fn query(path: &Path) -> Result<VolumeInfo> {
+    let diskutil = Command::new("diskutil")
+        .args(["info", "-plist"])
+        .arg(path)
+        .output()
+        .map_err(backend)?;
+
+    if !diskutil.status.success() {
+        return Err(Error::Service(
+            String::from_utf8_lossy(&diskutil.stderr).trim().to_owned(),
+        ));
+    }
+
+    let mut plutil = Command::new("plutil")
+        .args(["-convert", "json", "-o", "-", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(backend)?;
+
+    // Wątek pisze, główny czyta — inaczej pełny bufor potoku zablokowałby oba.
+    let mut stdin = plutil.stdin.take().expect("stdin was piped");
+    let plist = diskutil.stdout;
+    let writer = std::thread::spawn(move || stdin.write_all(&plist));
+
+    let converted = plutil.wait_with_output().map_err(backend)?;
+    let _ = writer.join();
+
+    if !converted.status.success() {
+        return Err(Error::Service("plutil could not convert the plist".into()));
+    }
+
+    parse_info(&converted.stdout)
+}
+
+fn list_blocking() -> Result<Vec<Medium>> {
+    let entries = std::fs::read_dir(VOLUMES).map_err(|e| Error::ReadDir(VOLUMES.into(), e))?;
+
+    let mut media = Vec::new();
+
+    for entry in entries {
+        let path = entry.map_err(|e| Error::ReadDir(VOLUMES.into(), e))?.path();
+
+        let info = match query(&path) {
+            Ok(info) => info,
+            Err(e) => {
+                tracing::debug!("Skipping {path:?}: {e}");
+                continue;
+            }
+        };
+
+        // Brak miejsca to brak wolumenu do użycia; nie przerywamy listy.
+        let Ok(space) = space_for(Path::new(&info.mount_point)) else {
+            tracing::debug!("Skipping {path:?}: cannot read the free space");
+            continue;
+        };
+
+        media.extend(medium_from(&info, space));
+    }
+
+    media.sort_by(|a, b| a.id.cmp(&b.id));
+
+    Ok(media)
+}
+
+pub async fn list_media() -> Result<Vec<Medium>> {
+    tokio::task::spawn_blocking(list_blocking)
+        .await
+        .map_err(backend)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Odpowiedź `diskutil info -plist` po `plutil -convert json`: pendrive
+    /// exFAT na USB, z możliwością nadpisania wybranych pól.
+    fn info(overrides: serde_json::Value) -> VolumeInfo {
+        let mut json = serde_json::json!({
+            "DeviceIdentifier": "disk4s1",
+            "ParentWholeDisk": "disk4",
+            "VolumeName": "MAPSTICK",
+            "MediaName": "Ultra USB 3.0",
+            "MountPoint": "/Volumes/MAPSTICK",
+            "FilesystemType": "exfat",
+            "TotalSize": 64_000_000_000u64,
+            "BusProtocol": "USB",
+            "Internal": false,
+            "SystemImage": false,
+            "WritableVolume": true,
+            "Unrelated": {"Nested": [1, 2]},
+        });
+        json.as_object_mut()
+            .unwrap()
+            .extend(overrides.as_object().unwrap().clone());
+
+        parse_info(json.to_string().as_bytes()).unwrap()
+    }
+
+    fn space() -> Space {
+        Space {
+            total: 64_000_000_000,
+            free: 10_000,
+        }
+    }
+
+    fn medium(overrides: serde_json::Value) -> Option<Medium> {
+        medium_from(&info(overrides), space())
+    }
+
+    #[test]
+    fn a_usb_exfat_stick_is_listed() {
+        let m = medium(serde_json::json!({})).unwrap();
+
+        assert_eq!(m.id, "disk4s1");
+        assert_eq!(m.drive_id, "disk4");
+        assert_eq!(m.label, "Ultra USB 3.0");
+        assert!(m.is_exfat());
+        assert_eq!(m.connection.as_deref(), Some("usb"));
+        assert_eq!(m.free_bytes, 10_000);
+        assert_eq!(m.total_bytes, 64_000_000_000);
+    }
+
+    #[test]
+    fn an_sd_card_is_listed() {
+        assert!(medium(serde_json::json!({"BusProtocol": "Secure Digital"})).is_some());
+    }
+
+    #[test]
+    fn a_fat32_stick_reports_msdos() {
+        let m = medium(serde_json::json!({"FilesystemType": "msdos"})).unwrap();
+
+        assert_eq!(m.filesystem.as_deref(), Some("msdos"));
+        assert!(!m.is_exfat());
+    }
+
+    #[test]
+    fn the_internal_system_volume_is_rejected() {
+        assert!(
+            medium(serde_json::json!({
+                "Internal": true,
+                "BusProtocol": "Apple Fabric",
+                "MountPoint": "/",
+            }))
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn an_external_pcie_disk_is_rejected() {
+        assert!(
+            medium(serde_json::json!({
+                "BusProtocol": "PCI-Express",
+                "Internal": false,
+                "MountPoint": "/Volumes/backup",
+            }))
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn a_disk_image_is_rejected() {
+        assert!(
+            medium(serde_json::json!({"BusProtocol": "Disk Image", "SystemImage": true})).is_none()
+        );
+    }
+
+    #[test]
+    fn a_read_only_volume_is_rejected() {
+        assert!(medium(serde_json::json!({"WritableVolume": false})).is_none());
+    }
+
+    #[test]
+    fn a_volume_mounted_outside_volumes_is_rejected() {
+        assert!(medium(serde_json::json!({"MountPoint": "/private/tmp/x"})).is_none());
+    }
+
+    #[test]
+    fn an_unmounted_volume_is_rejected() {
+        assert!(medium(serde_json::json!({"MountPoint": ""})).is_none());
+    }
+
+    #[test]
+    fn a_volume_name_with_spaces_survives() {
+        let m = medium(serde_json::json!({"VolumeName": "MY STICK", "MediaName": ""})).unwrap();
+
+        assert_eq!(m.label, "MY STICK");
+    }
+}

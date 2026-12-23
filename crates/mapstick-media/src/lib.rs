@@ -14,6 +14,10 @@ use nudl::version::VersionInfo;
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as backend;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as backend;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -54,7 +58,14 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// Katalogi, w których system montuje nośniki użytkownika. Cokolwiek
 /// zamontowanego poza nimi uznajemy za część systemu.
-const USER_MEDIA_PREFIXES: &[&str] = &["/run/media/", "/media/", "/mnt/"];
+const USER_MEDIA_PREFIXES: &[&str] = &[
+    "/run/media/",
+    "/media/",
+    "/mnt/",
+    // Na macOS system montuje wszystkie nośniki w `/Volumes`.
+    #[cfg(target_os = "macos")]
+    "/Volumes/",
+];
 
 /// Zapas doliczany do wymaganego miejsca. Serwis producenta bywa nierzetelny
 /// w podawaniu rozmiarów, a exFAT potrzebuje miejsca na metadane.
@@ -227,11 +238,11 @@ pub fn is_efi_partition_type(partition_type: &str) -> bool {
 /// Lista nośników, na które wolno pisać. Napędy systemowe nie trafiają tu
 /// w ogóle — są odfiltrowane, a nie tylko ukryte w interfejsie.
 pub async fn list_media() -> Result<Vec<Medium>> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     {
         backend::list_media().await
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         Err(Error::Unsupported)
     }
@@ -273,11 +284,11 @@ pub async fn mount(medium: &Medium) -> Result<PathBuf> {
 
 /// Wolne i całkowite miejsce w podanym katalogu.
 pub fn space_for(path: &Path) -> Result<Space> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     {
         backend::space_for(path)
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = path;
         Err(Error::Unsupported)
