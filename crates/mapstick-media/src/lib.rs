@@ -75,7 +75,7 @@ pub const SPACE_MARGIN_PERCENT: u64 = 15;
 #[derive(Debug, Clone)]
 pub struct Medium {
     /// Identyfikator wolumenu — na Linuksie ścieżka urządzenia partycji
-    /// (`/dev/sdb1`), na Windows litera dysku (`E:`).
+    /// (`/dev/sdb1`), na Windows litera dysku (`E:`), na macOS węzeł wolumenu (`disk4s1`).
     pub id: String,
     /// Identyfikator całego napędu, do którego należy wolumen.
     pub drive_id: String,

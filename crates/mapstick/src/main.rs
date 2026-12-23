@@ -432,7 +432,7 @@ struct Worker {
     running: Option<Footprint>,
     download: Option<JoinHandle<()>>,
     media: Vec<Medium>,
-    pending_format: Option<usize>,
+    pending_format: Option<Medium>,
     /// Gdy prawda, archiwa lądują na nośniku razem z wynikiem.
     direct_to_medium: bool,
     store: Store,
@@ -1976,7 +1976,7 @@ impl Worker {
     }
 
     fn request_format(&mut self, index: usize) {
-        let Some(medium) = self.media.get(index) else {
+        let Some(medium) = self.media.get(index).cloned() else {
             return;
         };
 
@@ -1984,7 +1984,7 @@ impl Worker {
         // ten nośnik: nazwę napędu, pojemność i ścieżkę urządzenia.
         let target = format!(
             "{}\n{}  ·  {}{}",
-            medium_label(medium),
+            medium_label(&medium),
             medium.id,
             format_size(medium.total_bytes),
             medium
@@ -1994,7 +1994,9 @@ impl Worker {
                 .unwrap_or_default(),
         );
 
-        self.pending_format = Some(index);
+        // Zapamiętujemy sam nośnik, nie indeks: lista może się zmienić
+        // (odświeżenie, sortowanie), gdy okno potwierdzenia jest otwarte.
+        self.pending_format = Some(medium);
         self.with_ui(move |ui| {
             ui.set_format_target(target.into());
             ui.set_format_dialog(true);
@@ -2002,10 +2004,7 @@ impl Worker {
     }
 
     async fn confirm_format(&mut self) {
-        let Some(index) = self.pending_format.take() else {
-            return;
-        };
-        let Some(medium) = self.media.get(index).cloned() else {
+        let Some(medium) = self.pending_format.take() else {
             return;
         };
 

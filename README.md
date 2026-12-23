@@ -105,7 +105,8 @@ server reports is often zero or wrong.
 - **exFAT formatting**, only when you ask for it and only after a confirmation
   that names the drive, its model and its size. The safety check runs again on
   fresh data right before formatting. On Linux this goes through udisks and
-  polkit, on Windows through the UAC prompt — no root, no admin shell.
+  polkit, on Windows through the UAC prompt — no root, no admin shell. On
+  macOS it goes through `diskutil eraseVolume`.
 - **Old maps are removed after success.** Files of the previous release that
   the new one no longer uses are deleted only once the new download is
   complete, so a failed download never leaves the drive without a working

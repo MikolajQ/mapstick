@@ -145,9 +145,17 @@ fn query(path: &Path) -> Result<VolumeInfo> {
         .map_err(backend)?;
 
     if !diskutil.status.success() {
-        return Err(Error::Service(
-            String::from_utf8_lossy(&diskutil.stderr).trim().to_owned(),
-        ));
+        // `diskutil` błędy pisze zwykle na stdout.
+        let stderr = String::from_utf8_lossy(&diskutil.stderr).trim().to_owned();
+        let stdout = String::from_utf8_lossy(&diskutil.stdout).trim().to_owned();
+        let msg = if !stderr.is_empty() {
+            stderr
+        } else if !stdout.is_empty() {
+            stdout
+        } else {
+            format!("diskutil info failed ({})", diskutil.status)
+        };
+        return Err(Error::Service(msg));
     }
 
     let mut plutil = Command::new("plutil")
@@ -222,6 +230,17 @@ fn is_volume_id(id: &str) -> bool {
     digits(disk) && digits(slice)
 }
 
+/// Odmawia wolumenu, który jest całym dyskiem bez tablicy partycji
+/// (`id == drive_id`, np. `disk4`): `eraseVolume` potrzebuje węzła partycji.
+fn check_partitioned(id: &str, drive_id: &str) -> Result<()> {
+    if id == drive_id {
+        return Err(Error::Service(format!(
+            "{id} has no partition table; erase it in Disk Utility"
+        )));
+    }
+    Ok(())
+}
+
 /// Argumenty `diskutil` do wymazania wolumenu. Odmawia id, które nie jest
 /// węzłem wolumenu, i czyści etykietę (exFAT: do 11 znaków, bezpieczne znaki).
 fn erase_args(id: &str, label: &str) -> Result<Vec<String>> {
@@ -265,6 +284,8 @@ fn same_volume(fresh: &Medium, asked: &Medium) -> bool {
 /// odczytanej liście, zanim zbudujemy jakiekolwiek polecenie. Zgoda
 /// użytkownika to sprawa warstwy wyżej.
 pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
+    check_partitioned(&medium.id, &medium.drive_id)?;
+
     let current = list_media().await?;
     if !current.iter().any(|m| same_volume(m, medium)) {
         return Err(Error::SystemDisk(medium.id.clone()));
@@ -415,6 +436,13 @@ mod tests {
         let m = medium(serde_json::json!({"VolumeName": "MY STICK", "MediaName": ""})).unwrap();
 
         assert_eq!(m.label, "MY STICK");
+    }
+
+    #[test]
+    fn a_whole_disk_without_partition_table_is_refused() {
+        let err = check_partitioned("disk4", "disk4").unwrap_err();
+        assert!(err.to_string().contains("no partition table"));
+        assert!(check_partitioned("disk4s1", "disk4").is_ok());
     }
 
     #[test]
