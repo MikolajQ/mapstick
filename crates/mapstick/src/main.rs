@@ -1792,6 +1792,7 @@ impl Worker {
                     large: m.is_large(),
                     whole_drive: m.erases_whole_drive(),
                     low_space: m.lacks_space_for(needed),
+                    disabled: m.blocks_selection(needed),
                 }
             })
             .collect();
@@ -1910,7 +1911,7 @@ impl Worker {
 
         // Interfejs też blokuje wybór takiego nośnika, ale tędy przechodzi
         // również automatyczny wybór jedynego nośnika (`adopt_single_medium`).
-        if medium.lacks_space_for(self.required_bytes()) {
+        if medium.blocks_selection(self.required_bytes()) {
             return;
         }
 
@@ -1925,6 +1926,15 @@ impl Worker {
                         .iter()
                         .position(|m| m.id == medium.id)
                         .unwrap_or(index);
+                    // Dopiero zamontowany ujawnia system plików i wolne
+                    // miejsce — taki, który się nie nadaje, nie jest wybierany.
+                    if self
+                        .media
+                        .get(index)
+                        .is_some_and(|m| m.blocks_selection(self.required_bytes()))
+                    {
+                        return;
+                    }
                     (mount, index)
                 }
                 None => return,

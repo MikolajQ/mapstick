@@ -138,6 +138,13 @@ impl Medium {
         };
         capacity < with_margin(needed)
     }
+
+    /// Czy wiersza nie wolno wybrać: nośnik jest zamontowany, ale nie jest
+    /// exFAT-em albo brakuje na nim miejsca na `needed` bajtów. Niezamontowany
+    /// można wybrać — wybór go zamontuje, a dopiero wtedy widać, co to za system.
+    pub fn blocks_selection(&self, needed: u64) -> bool {
+        self.mount_point.is_some() && (!self.is_exfat() || self.lacks_space_for(needed))
+    }
 }
 
 /// Powiększa wymagany rozmiar o [`SPACE_MARGIN_PERCENT`].
@@ -541,6 +548,17 @@ mod tests {
     fn fat32_is_judged_by_total_space() {
         assert!(space_medium("msdos", true, 100, 10_000).lacks_space_for(100));
         assert!(!space_medium("msdos", true, 1000, 0).lacks_space_for(100));
+    }
+
+    #[test]
+    fn blocks_selection_cases() {
+        assert!(!space_medium("exfat", true, 1000, 900).blocks_selection(100));
+        assert!(space_medium("exfat", true, 1000, 100).blocks_selection(100));
+        assert!(space_medium("msdos", true, 1000, 10_000).blocks_selection(100));
+        assert!(space_medium("apfs", true, 1000, 900).blocks_selection(100));
+        assert!(!space_medium("msdos", false, 1000, 0).blocks_selection(100));
+        assert!(!space_medium("exfat", true, 1000, 0).blocks_selection(0));
+        assert!(space_medium("msdos", true, 1000, 900).blocks_selection(0));
     }
 
     #[test]
