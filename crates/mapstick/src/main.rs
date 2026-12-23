@@ -1921,18 +1921,14 @@ impl Worker {
                 // Po montowaniu lista jest odczytana na nowo — numer wiersza
                 // bierzemy z niej, a nie sprzed montowania.
                 Some(mount) => {
-                    let index = self
-                        .media
-                        .iter()
-                        .position(|m| m.id == medium.id)
-                        .unwrap_or(index);
+                    let Some(index) = self.media.iter().position(|m| m.id == medium.id) else {
+                        // Nośnik zniknął w trakcie montowania — nie wybieramy
+                        // go (bezpieczniej odmówić niż wybrać nieistniejący).
+                        return;
+                    };
                     // Dopiero zamontowany ujawnia system plików i wolne
                     // miejsce — taki, który się nie nadaje, nie jest wybierany.
-                    if self
-                        .media
-                        .get(index)
-                        .is_some_and(|m| m.blocks_selection(self.required_bytes()))
-                    {
+                    if self.media[index].blocks_selection(self.required_bytes()) {
                         return;
                     }
                     (mount, index)
