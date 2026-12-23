@@ -3,8 +3,11 @@
 ## Unreleased
 
 - macOS: MapStick lists mounted USB and SD card volumes under `/Volumes`, lets
-  you choose one and can erase it to exFAT. Internal disks, disk images,
-  external SSDs on PCIe/Thunderbolt and APFS volumes are not offered.
+  you choose one and can erase it to exFAT. APFS drives are listed too and
+  are erased as a whole disk (every volume on them is wiped). Internal disks,
+  disk images and external SSDs on PCIe/Thunderbolt are not offered.
+- All platforms: drives over 64 GiB are marked "Large drive" with a warning
+  sign in the list and a warning in the format confirmation.
 
 ## 0.1.2
 
