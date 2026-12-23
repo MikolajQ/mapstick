@@ -70,7 +70,8 @@ fn facts(info: &VolumeInfo) -> DriveFacts {
     }
 }
 
-/// Wolumen, który wolno pokazać; `None`, gdy nie nadaje się na cel zapisu.
+/// Wolumen, który wolno pokazać; `None`, gdy nie nadaje się na cel zapisu
+/// (m.in. wolumeny APFS są pomijane).
 fn medium_from(info: &VolumeInfo, space: Space) -> Option<Medium> {
     let facts = facts(info);
 
@@ -80,6 +81,17 @@ fn medium_from(info: &VolumeInfo, space: Space) -> Option<Medium> {
             info.device_identifier,
             info.volume_name,
             reason.reason()
+        );
+        return None;
+    }
+
+    // APFS dzieli kontener z innymi wolumenami; nie wiemy, co zrobiłoby tu
+    // wymazanie, więc takich wolumenów nie pokazujemy wcale.
+    if info.filesystem_type.eq_ignore_ascii_case("apfs") {
+        tracing::debug!(
+            "Skipping {} ({}): APFS volumes are not supported",
+            info.device_identifier,
+            info.volume_name
         );
         return None;
     }
@@ -220,6 +232,7 @@ fn erase_args(id: &str, label: &str) -> Result<Vec<String>> {
     let label: String = label
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .skip_while(|c| *c == '-')
         .take(11)
         .collect();
     let label = if label.is_empty() {
@@ -236,6 +249,16 @@ fn erase_args(id: &str, label: &str) -> Result<Vec<String>> {
     ])
 }
 
+/// Czy świeżo odczytany wolumen to dokładnie ten, o który nas poproszono.
+/// Samo id nie wystarcza: w czasie pytania o zgodę ktoś mógł podmienić
+/// nośnik, a system oddał mu ten sam identyfikator.
+fn same_volume(fresh: &Medium, asked: &Medium) -> bool {
+    fresh.id == asked.id
+        && fresh.drive_id == asked.drive_id
+        && fresh.total_bytes == asked.total_bytes
+        && fresh.mount_point == asked.mount_point
+}
+
 /// Formatuje wolumen do exFAT. **Kasuje wszystkie dane na nim.**
 ///
 /// Tak jak w `windows.rs`, sprawdzenie bezpieczeństwa powtarzamy na świeżo
@@ -243,7 +266,7 @@ fn erase_args(id: &str, label: &str) -> Result<Vec<String>> {
 /// użytkownika to sprawa warstwy wyżej.
 pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
     let current = list_media().await?;
-    if !current.iter().any(|m| m.id == medium.id) {
+    if !current.iter().any(|m| same_volume(m, medium)) {
         return Err(Error::SystemDisk(medium.id.clone()));
     }
 
@@ -261,10 +284,13 @@ pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
         }
 
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        let msg = if stderr.is_empty() {
-            String::from_utf8_lossy(&out.stdout).trim().to_owned()
-        } else {
+        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        let msg = if !stderr.is_empty() {
             stderr
+        } else if !stdout.is_empty() {
+            stdout
+        } else {
+            format!("diskutil eraseVolume failed ({})", out.status)
         };
 
         Err(Error::Service(msg))
@@ -391,14 +417,10 @@ mod tests {
         assert_eq!(m.label, "MY STICK");
     }
 
-    fn args(id: &str, label: &str) -> Result<Vec<String>> {
-        erase_args(id, label)
-    }
-
     #[test]
     fn erase_args_has_exactly_the_expected_shape() {
         assert_eq!(
-            args("disk4s1", "MAPSTICK").unwrap(),
+            erase_args("disk4s1", "MAPSTICK").unwrap(),
             ["eraseVolume", "ExFAT", "MAPSTICK", "disk4s1"]
         );
     }
@@ -406,21 +428,51 @@ mod tests {
     #[test]
     fn the_label_is_sanitized_and_cut_to_eleven_characters() {
         assert_eq!(
-            args("disk4s1", "my stick; rm -rf /").unwrap()[2],
+            erase_args("disk4s1", "my stick; rm -rf /").unwrap()[2],
             "mystickrm-r"
         );
     }
 
     #[test]
     fn an_empty_label_falls_back() {
-        assert_eq!(args("disk4s1", "").unwrap()[2], "MAPSTICK");
-        assert_eq!(args("disk4s1", "!!!").unwrap()[2], "MAPSTICK");
+        assert_eq!(erase_args("disk4s1", "").unwrap()[2], "MAPSTICK");
+        assert_eq!(erase_args("disk4s1", "!!!").unwrap()[2], "MAPSTICK");
     }
 
     #[test]
     fn ids_that_are_not_volume_nodes_are_refused() {
         for id in ["disk4", "/dev/disk4s1", "disk4s1; x", "", "disk3s1s1"] {
-            assert!(args(id, "X").is_err(), "{id:?} should be refused");
+            assert!(erase_args(id, "X").is_err(), "{id:?} should be refused");
         }
+    }
+
+    #[test]
+    fn an_apfs_volume_is_rejected() {
+        assert!(medium(serde_json::json!({"FilesystemType": "apfs"})).is_none());
+    }
+
+    #[test]
+    fn leading_dashes_are_stripped_from_the_label() {
+        assert_eq!(erase_args("disk4s1", "--foo").unwrap()[2], "foo");
+        assert_eq!(erase_args("disk4s1", "---").unwrap()[2], "MAPSTICK");
+        assert_eq!(erase_args("disk4s1", "a-b").unwrap()[2], "a-b");
+    }
+
+    #[test]
+    fn same_volume_needs_every_field_to_match() {
+        let base = medium(serde_json::json!({})).unwrap();
+        assert!(same_volume(&base, &base.clone()));
+
+        let mut m = base.clone();
+        m.drive_id = "disk5".into();
+        assert!(!same_volume(&m, &base));
+
+        let mut m = base.clone();
+        m.total_bytes += 1;
+        assert!(!same_volume(&m, &base));
+
+        let mut m = base.clone();
+        m.mount_point = Some("/Volumes/OTHER".into());
+        assert!(!same_volume(&m, &base));
     }
 }
