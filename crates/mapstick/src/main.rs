@@ -1908,6 +1908,12 @@ impl Worker {
             return;
         };
 
+        // Interfejs też blokuje wybór takiego nośnika, ale tędy przechodzi
+        // również automatyczny wybór jedynego nośnika (`adopt_single_medium`).
+        if medium.lacks_space_for(self.required_bytes()) {
+            return;
+        }
+
         let (mount, index) = match medium.mount_point.clone() {
             Some(mount) => (mount, index),
             None => match self.mount_medium(&medium).await {
