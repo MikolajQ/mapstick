@@ -794,3 +794,23 @@ msgstr "{} · {}{}"
 #: rust
 msgid "If the system was updated recently, restart the computer — the running kernel can no longer load its file system drivers."
 msgstr "Wenn das System kürzlich aktualisiert wurde, starten Sie den Computer neu — der laufende Kernel kann seine Dateisystemtreiber nicht mehr laden."
+
+#: ui/app.slint
+msgid "Large drive"
+msgstr "Großes Laufwerk"
+
+#: ui/app.slint
+msgid "Not enough space"
+msgstr "Zu wenig Speicherplatz"
+
+#: ui/app.slint
+msgid "Whole drive erased"
+msgstr "Ganzes Laufwerk wird gelöscht"
+
+#: ui/app.slint
+msgid "This is a large drive (over 64 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
+msgstr "Dies ist ein großes Laufwerk (über 64 GiB), eher ein Datenträger als ein USB-Stick. Stellen Sie sicher, dass es das richtige ist."
+
+#: ui/app.slint
+msgid "The whole drive is erased, including every volume on it."
+msgstr "Das gesamte Laufwerk wird gelöscht, einschließlich aller darauf befindlichen Volumes."
