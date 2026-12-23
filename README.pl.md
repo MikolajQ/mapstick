@@ -249,13 +249,15 @@ Silicon, jak i z Intelem. Wykrywanie nośników nie jest jeszcze dostępne na
 macOS, więc pobierz do katalogu i skopiuj pliki na pendrive samodzielnie.
 
 Aplikacja nie jest notaryzowana, więc Gatekeeper zablokuje pierwsze
-uruchomienie. Kliknij MapStick prawym przyciskiem i wybierz **Otwórz**, albo
-wejdź w **Ustawienia systemowe → Prywatność i ochrona** i kliknij **Otwórz
-mimo to**, albo uruchom:
+uruchomienie. Po zablokowanej próbie wejdź w **Ustawienia systemowe →
+Prywatność i ochrona** i kliknij **Otwórz mimo to**, albo uruchom:
 
 ```
 xattr -dr com.apple.quarantine /Applications/MapStick.app
 ```
+
+W macOS 14 i starszych działa też kliknięcie MapStick prawym przyciskiem i
+wybranie **Otwórz**.
 
 ### Windows
 

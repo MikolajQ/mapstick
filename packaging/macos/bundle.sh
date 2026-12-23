@@ -71,6 +71,19 @@ mkdir "$stage"
 cp -R "$app" "$stage/MapStick.app"
 ln -s /Applications "$stage/Applications"
 cp "$root/LICENSE" "$stage/LICENSE"
-hdiutil create -volname MapStick -srcfolder "$stage" -format UDZO -ov "$dmg"
+# hdiutil randomly fails with "Resource busy" on GitHub macOS runners, so retry.
+# Commands in an `if` condition do not trip `set -e`.
+attempt=1
+until hdiutil create -volname MapStick -srcfolder "$stage" -format UDZO -ov "$dmg"; do
+    if [ "$attempt" -ge 5 ]; then
+        echo "error: hdiutil create failed after $attempt attempts" >&2
+        exit 1
+    fi
+    attempt=$((attempt + 1))
+    echo "hdiutil create failed, retrying (attempt $attempt of 5)..." >&2
+    sleep 5
+done
+
+hdiutil verify "$dmg"
 
 ls -ld "$app" "$dmg"

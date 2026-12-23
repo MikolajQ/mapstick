@@ -244,13 +244,15 @@ and drag MapStick to Applications. It runs on both Apple Silicon and Intel Macs.
 Drive detection is not available on macOS yet, so download into a folder and
 copy the files to the drive yourself.
 
-The app is not notarized, so Gatekeeper blocks the first launch. Right-click
-MapStick and choose **Open**, or go to **System Settings → Privacy & Security**
-and click **Open Anyway**, or run:
+The app is not notarized, so Gatekeeper blocks the first launch. After the
+blocked attempt, go to **System Settings → Privacy & Security** and click
+**Open Anyway**, or run:
 
 ```
 xattr -dr com.apple.quarantine /Applications/MapStick.app
 ```
+
+On macOS 14 and older, right-clicking MapStick and choosing **Open** also works.
 
 ### Windows
 
