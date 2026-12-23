@@ -439,6 +439,34 @@ fn same_volume(fresh: &Medium, asked: &Medium) -> bool {
         && fresh.filesystem == asked.filesystem
 }
 
+/// Kontenery APFS leżące na partycjach dysku, niezależnie od tego, jak
+/// nazywa się zawartość partycji (`Apple_APFS`, `Apple_APFS_ISC`,
+/// `Apple_APFS_Recovery`…). Odmawia, gdy partycja wygląda na APFS
+/// (zawartość zawiera `APFS`), a nie ma dla niej kontenera.
+fn containers_on_partitions<'a>(
+    partitions: &[(String, String)],
+    containers: &'a [ApfsContainer],
+) -> Result<Vec<&'a ApfsContainer>> {
+    let mut found = Vec::new();
+
+    for (partition, content) in partitions {
+        let before = found.len();
+        found.extend(containers.iter().filter(|c| {
+            c.physical_stores
+                .iter()
+                .any(|s| s.device_identifier == *partition)
+        }));
+
+        if found.len() == before && content.contains("APFS") {
+            return Err(Error::Service(format!(
+                "no APFS container found for {partition}"
+            )));
+        }
+    }
+
+    Ok(found)
+}
+
 /// Mount pointy wszystkich wolumenów kontenera.
 fn volume_mount_points(container: &ApfsContainer) -> Result<Vec<String>> {
     container
@@ -510,27 +538,11 @@ fn whole_drive_erase_args(id: &str, label: &str) -> Result<Vec<String>> {
         ])?,
         &whole_disk,
     )?;
-    for (partition, content) in &partitions {
+    for (partition, _) in &partitions {
         mount_points.push(query(Path::new(partition))?.mount_point);
-
-        if content == "Apple_APFS" {
-            let on_partition: Vec<&ApfsContainer> = containers
-                .iter()
-                .filter(|c| {
-                    c.physical_stores
-                        .iter()
-                        .any(|s| s.device_identifier == *partition)
-                })
-                .collect();
-            if on_partition.is_empty() {
-                return Err(Error::Service(format!(
-                    "no APFS container found for {partition}"
-                )));
-            }
-            for c in on_partition {
-                mount_points.extend(volume_mount_points(c)?);
-            }
-        }
+    }
+    for c in containers_on_partitions(&partitions, &containers)? {
+        mount_points.extend(volume_mount_points(c)?);
     }
     if !siblings_are_user_media(&mount_points) {
         return Err(Error::SystemDisk(id.to_owned()));
@@ -894,6 +906,55 @@ mod tests {
             "Partitions": [{"DeviceIdentifier": "disk3s1", "Content": "x"}],
         }]});
         assert!(parse_partitions(foreign.to_string().as_bytes(), "disk10").is_err());
+    }
+
+    fn container(reference: &str, store: &str, volume: &str) -> ApfsContainer {
+        let node = |id: &str| ApfsVolume {
+            device_identifier: id.to_owned(),
+        };
+
+        ApfsContainer {
+            reference: reference.into(),
+            physical_stores: vec![node(store)],
+            volumes: vec![node(volume)],
+        }
+    }
+
+    #[test]
+    fn containers_on_isc_and_recovery_partitions_are_found() {
+        let partitions = vec![
+            ("disk0s1".to_owned(), "Apple_APFS_ISC".to_owned()),
+            ("disk0s3".to_owned(), "Apple_APFS_Recovery".to_owned()),
+            ("disk0s4".to_owned(), "EFI".to_owned()),
+        ];
+        let containers = vec![
+            container("disk1", "disk0s1", "disk1s1"),
+            container("disk2", "disk0s3", "disk2s1"),
+            container("disk9", "disk8s2", "disk9s1"),
+        ];
+        let found = containers_on_partitions(&partitions, &containers).unwrap();
+
+        assert_eq!(
+            found
+                .iter()
+                .map(|c| c.reference.as_str())
+                .collect::<Vec<_>>(),
+            ["disk1", "disk2"]
+        );
+        // Wolumen kontenera ISC jest zamontowany w /System/Volumes: odmowa.
+        assert!(!siblings_are_user_media(&[
+            "/System/Volumes/iSCPreboot".to_owned()
+        ]));
+    }
+
+    #[test]
+    fn an_apfs_partition_without_a_container_is_refused() {
+        let partitions = vec![("disk8s2".to_owned(), "Apple_APFS".to_owned())];
+
+        assert!(containers_on_partitions(&partitions, &[]).is_err());
+        // Partycja bez APFS i bez kontenera jest w porządku.
+        let efi = vec![("disk8s1".to_owned(), "EFI".to_owned())];
+        assert!(containers_on_partitions(&efi, &[]).unwrap().is_empty());
     }
 
     #[test]
