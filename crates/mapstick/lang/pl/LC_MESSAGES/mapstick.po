@@ -935,6 +935,10 @@ msgid "Large drive"
 msgstr "Duży dysk"
 
 #: ui/app.slint
+msgid "Not enough space"
+msgstr "Za mało miejsca"
+
+#: ui/app.slint
 msgid "Whole drive erased"
 msgstr "Wymazywany cały dysk"
 

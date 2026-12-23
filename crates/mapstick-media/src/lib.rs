@@ -122,6 +122,22 @@ impl Medium {
     pub fn fits(&self, needed: u64) -> bool {
         self.free_bytes >= with_margin(needed)
     }
+
+    /// Czy na nośniku zabraknie miejsca na `needed` bajtów wraz z zapasem.
+    /// Zamontowany exFAT liczy się po wolnym miejscu; inny system plików
+    /// trzeba najpierw sformatować, co zwalnia wszystko, więc liczy się
+    /// pojemność całkowita. Przy `needed == 0` zawsze `false`.
+    pub fn lacks_space_for(&self, needed: u64) -> bool {
+        if needed == 0 {
+            return false;
+        }
+        let capacity = if self.is_exfat() && self.mount_point.is_some() {
+            self.free_bytes
+        } else {
+            self.total_bytes
+        };
+        capacity < with_margin(needed)
+    }
 }
 
 /// Powiększa wymagany rozmiar o [`SPACE_MARGIN_PERCENT`].
@@ -501,6 +517,36 @@ mod tests {
             free_bytes: 0,
             connection: None,
         }
+    }
+
+    fn space_medium(filesystem: &str, mounted: bool, total: u64, free: u64) -> Medium {
+        let mut m = medium_of(total, filesystem);
+        m.free_bytes = free;
+        m.mount_point = mounted.then(|| "/Volumes/X".into());
+        m
+    }
+
+    #[test]
+    fn lacks_space_is_false_when_nothing_is_needed() {
+        assert!(!space_medium("exfat", true, 0, 0).lacks_space_for(0));
+    }
+
+    #[test]
+    fn mounted_exfat_is_judged_by_free_space() {
+        assert!(space_medium("exfat", true, 1000, 100).lacks_space_for(100));
+        assert!(!space_medium("exfat", true, 1000, 900).lacks_space_for(100));
+    }
+
+    #[test]
+    fn fat32_is_judged_by_total_space() {
+        assert!(space_medium("msdos", true, 100, 10_000).lacks_space_for(100));
+        assert!(!space_medium("msdos", true, 1000, 0).lacks_space_for(100));
+    }
+
+    #[test]
+    fn exact_capacity_is_enough() {
+        assert!(!space_medium("exfat", true, 1000, 115).lacks_space_for(100));
+        assert!(space_medium("exfat", true, 1000, 114).lacks_space_for(100));
     }
 
     #[test]

@@ -1791,6 +1791,7 @@ impl Worker {
                     stale: stale.into(),
                     large: m.is_large(),
                     whole_drive: m.erases_whole_drive(),
+                    low_space: m.lacks_space_for(needed),
                 }
             })
             .collect();
