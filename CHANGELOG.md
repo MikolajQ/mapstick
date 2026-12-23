@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- macOS: the release workflow now builds `MapStick-<version>-macos-universal.dmg`
+  (universal arm64 + x86_64, ad-hoc signed, not notarized). Drive detection is
+  not available on macOS yet.
+
 ## 0.1.2
 
 Security update: no new features, only dependency updates.

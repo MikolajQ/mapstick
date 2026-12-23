@@ -151,8 +151,8 @@ przez serwer bywa zerowa albo błędna.
 - **Linux** (udisks2 + polkit) i **Windows 10/11**. Na Windows bez
   działającego sterownika OpenGL 2 (niektóre maszyny wirtualne, Pulpit
   zdalny) MapStick sam przełącza się na renderowanie programowe.
-- **macOS** buduje się ze źródeł, ale nie obsługuje jeszcze nośników: pobierz
-  do katalogu i skopiuj samodzielnie.
+- **macOS**: jest wersja `.dmg`, ale wykrywanie nośników nie jest jeszcze
+  zaimplementowane: pobierz do katalogu i skopiuj samodzielnie.
 
 ## Instalacja
 
@@ -239,6 +239,23 @@ paczki doinstalowują go same) i agenta **polkit** do formatowania.
 Formatowanie do exFAT wymaga pakietu **exfatprogs**. Sprawdzanie w tle
 korzysta z timera użytkownika systemd, a bez niego z crona albo
 z uruchamiania przy logowaniu.
+
+### macOS
+
+Pobierz `MapStick-<wersja>-macos-universal.dmg` z
+[najnowszego wydania](https://github.com/MikolajQ/mapstick/releases/latest),
+otwórz go i przeciągnij MapStick do Programów. Działa zarówno na Macach z Apple
+Silicon, jak i z Intelem. Wykrywanie nośników nie jest jeszcze dostępne na
+macOS, więc pobierz do katalogu i skopiuj pliki na pendrive samodzielnie.
+
+Aplikacja nie jest notaryzowana, więc Gatekeeper zablokuje pierwsze
+uruchomienie. Kliknij MapStick prawym przyciskiem i wybierz **Otwórz**, albo
+wejdź w **Ustawienia systemowe → Prywatność i ochrona** i kliknij **Otwórz
+mimo to**, albo uruchom:
+
+```
+xattr -dr com.apple.quarantine /Applications/MapStick.app
+```
 
 ### Windows
 
