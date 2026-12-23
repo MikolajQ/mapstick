@@ -40,6 +40,32 @@ struct VolumeInfo {
     apfs_physical_stores: Vec<PhysicalStore>,
 }
 
+/// Odpowiedź `diskutil list -plist <dysk>`: partycje fizycznego dysku.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct DiskList {
+    #[serde(rename = "AllDisksAndPartitions")]
+    disks: Vec<DiskEntry>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct DiskEntry {
+    #[serde(rename = "DeviceIdentifier")]
+    device_identifier: String,
+    #[serde(rename = "Partitions")]
+    partitions: Vec<DiskPartition>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct DiskPartition {
+    #[serde(rename = "DeviceIdentifier")]
+    device_identifier: String,
+    #[serde(rename = "Content")]
+    content: String,
+}
+
 /// Fizyczny magazyn kontenera APFS (partycja, np. `disk10s2`).
 #[derive(Debug, Default, Deserialize)]
 struct PhysicalStore {
@@ -47,7 +73,7 @@ struct PhysicalStore {
     store: String,
 }
 
-/// Odpowiedź `diskutil apfs list -plist <kontener>`: tylko wolumeny.
+/// Odpowiedź `diskutil apfs list -plist`: kontenery z magazynami i wolumenami.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct ApfsList {
@@ -58,6 +84,10 @@ struct ApfsList {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct ApfsContainer {
+    #[serde(rename = "ContainerReference")]
+    reference: String,
+    #[serde(rename = "PhysicalStores")]
+    physical_stores: Vec<ApfsVolume>,
     #[serde(rename = "Volumes")]
     volumes: Vec<ApfsVolume>,
 }
@@ -211,25 +241,50 @@ fn query(target: &Path) -> Result<VolumeInfo> {
     ])?)
 }
 
-fn parse_container_volumes(json: &[u8]) -> Result<Vec<String>> {
+fn parse_containers(json: &[u8]) -> Result<Vec<ApfsContainer>> {
     let list: ApfsList = serde_json::from_slice(json).map_err(backend)?;
 
-    Ok(list
-        .containers
-        .into_iter()
-        .flat_map(|c| c.volumes)
-        .map(|v| v.device_identifier)
-        .collect())
+    Ok(list.containers)
 }
 
-/// Identyfikatory wszystkich wolumenów kontenera APFS (odczyt).
-fn container_volumes(container: &str) -> Result<Vec<String>> {
-    parse_container_volumes(&diskutil_json(&[
+/// Wszystkie kontenery APFS w systemie (odczyt).
+fn apfs_containers() -> Result<Vec<ApfsContainer>> {
+    parse_containers(&diskutil_json(&[
         OsStr::new("apfs"),
         OsStr::new("list"),
         OsStr::new("-plist"),
-        OsStr::new(container),
     ])?)
+}
+
+/// Partycje fizycznego dysku jako (identyfikator, zawartość). Odmawia, gdy
+/// odpowiedź nie opisuje dokładnie tego jednego dysku albo ma dziwne id.
+fn parse_partitions(json: &[u8], whole_disk: &str) -> Result<Vec<(String, String)>> {
+    let list: DiskList = serde_json::from_slice(json).map_err(backend)?;
+    let unexpected = || Error::Service(format!("unexpected partition list for {whole_disk}"));
+
+    let [disk] = list.disks.as_slice() else {
+        return Err(unexpected());
+    };
+    if disk.device_identifier != whole_disk {
+        return Err(unexpected());
+    }
+
+    let prefix = format!("{whole_disk}s");
+    disk.partitions
+        .iter()
+        .map(|p| {
+            if is_volume_id(&p.device_identifier) && p.device_identifier.starts_with(&prefix) {
+                Ok((p.device_identifier.clone(), p.content.clone()))
+            } else {
+                Err(unexpected())
+            }
+        })
+        .collect()
+}
+
+/// Czy lista wolumenów kontenera jest niepusta i zawiera wybrany wolumen.
+fn container_holds_volume(volumes: &[String], id: &str) -> bool {
+    volumes.iter().any(|v| v == id)
 }
 
 fn list_blocking() -> Result<Vec<Medium>> {
@@ -381,15 +436,31 @@ fn same_volume(fresh: &Medium, asked: &Medium) -> bool {
         && fresh.drive_id == asked.drive_id
         && fresh.total_bytes == asked.total_bytes
         && fresh.mount_point == asked.mount_point
+        && fresh.filesystem == asked.filesystem
+}
+
+/// Mount pointy wszystkich wolumenów kontenera.
+fn volume_mount_points(container: &ApfsContainer) -> Result<Vec<String>> {
+    container
+        .volumes
+        .iter()
+        .map(|v| Ok(query(Path::new(&v.device_identifier))?.mount_point))
+        .collect()
 }
 
 /// Przed wymazaniem całego dysku (APFS) odczytuje na świeżo kontener
-/// wolumenu i weryfikuje go; zwraca argumenty `eraseDisk`. Niczego nie
+/// wolumenu i cały dysk fizyczny; zwraca argumenty `eraseDisk`. Niczego nie
 /// zmienia — same odczyty. Odmawia, gdy:
 /// - kontener ma więcej niż jeden magazyn fizyczny (Fusion),
 /// - fizyczny dysk nie jest zewnętrznym USB/SD (sprawdzany ponownie),
-/// - którykolwiek wolumen kontenera jest zamontowany poza `/Volumes/`.
+/// - lista wolumenów kontenera jest pusta albo nie zawiera wybranego,
+/// - którakolwiek partycja dysku lub wolumen któregokolwiek kontenera APFS
+///   na tym dysku jest zamontowana poza `/Volumes/`,
+/// - cokolwiek w odpowiedziach `diskutil` jest nieoczekiwane.
 fn whole_drive_erase_args(id: &str, label: &str) -> Result<Vec<String>> {
+    if !is_volume_id(id) {
+        return Err(Error::NotMounted(id.to_owned()));
+    }
     let volume = query(Path::new(id))?;
 
     let [store] = volume.apfs_physical_stores.as_slice() else {
@@ -412,9 +483,54 @@ fn whole_drive_erase_args(id: &str, label: &str) -> Result<Vec<String>> {
         return Err(Error::NotMounted(container.to_owned()));
     }
 
-    let mut mount_points = Vec::new();
-    for sibling in container_volumes(container)? {
-        mount_points.push(query(Path::new(&sibling))?.mount_point);
+    let containers = apfs_containers()?;
+    let selected = containers
+        .iter()
+        .find(|c| c.reference == container)
+        .ok_or_else(|| Error::Service(format!("container {container} not found")))?;
+    let ids: Vec<String> = selected
+        .volumes
+        .iter()
+        .map(|v| v.device_identifier.clone())
+        .collect();
+    if !container_holds_volume(&ids, id) {
+        return Err(Error::Service(format!(
+            "{id} is not listed in container {container}"
+        )));
+    }
+
+    // eraseDisk kasuje cały dysk fizyczny, więc sprawdzamy każdą jego
+    // partycję i każdy kontener APFS, który na nim leży.
+    let mut mount_points = volume_mount_points(selected)?;
+    let partitions = parse_partitions(
+        &diskutil_json(&[
+            OsStr::new("list"),
+            OsStr::new("-plist"),
+            OsStr::new(&whole_disk),
+        ])?,
+        &whole_disk,
+    )?;
+    for (partition, content) in &partitions {
+        mount_points.push(query(Path::new(partition))?.mount_point);
+
+        if content == "Apple_APFS" {
+            let on_partition: Vec<&ApfsContainer> = containers
+                .iter()
+                .filter(|c| {
+                    c.physical_stores
+                        .iter()
+                        .any(|s| s.device_identifier == *partition)
+                })
+                .collect();
+            if on_partition.is_empty() {
+                return Err(Error::Service(format!(
+                    "no APFS container found for {partition}"
+                )));
+            }
+            for c in on_partition {
+                mount_points.extend(volume_mount_points(c)?);
+            }
+        }
     }
     if !siblings_are_user_media(&mount_points) {
         return Err(Error::SystemDisk(id.to_owned()));
@@ -433,13 +549,15 @@ pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
     check_partitioned(&medium.id, &medium.drive_id)?;
 
     let current = list_media().await?;
-    if !current.iter().any(|m| same_volume(m, medium)) {
+    // Ścieżkę kasowania wybieramy wg świeżo odczytanego wolumenu, nie wg
+    // tego, co mówi wołający.
+    let Some(fresh) = current.iter().find(|m| same_volume(m, medium)) else {
         return Err(Error::SystemDisk(medium.id.clone()));
-    }
+    };
 
     let label = label.to_owned();
     let id = medium.id.clone();
-    let whole_drive = medium.erases_whole_drive();
+    let whole_drive = fresh.erases_whole_drive();
 
     tokio::task::spawn_blocking(move || {
         // Wszystkie sprawdzenia kończą się, zanim zbudujemy polecenie
@@ -467,7 +585,7 @@ pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
         } else if !stdout.is_empty() {
             stdout
         } else {
-            format!("diskutil eraseVolume failed ({})", out.status)
+            format!("diskutil {} failed ({})", args[0], out.status)
         };
 
         Err(Error::Service(msg))
@@ -727,16 +845,64 @@ mod tests {
     }
 
     #[test]
-    fn container_volumes_are_parsed() {
+    fn containers_are_parsed() {
         let json = serde_json::json!({"Containers": [{
             "ContainerReference": "disk11",
+            "PhysicalStores": [{"DeviceIdentifier": "disk10s2"}],
             "Volumes": [{"DeviceIdentifier": "disk11s1"}, {"DeviceIdentifier": "disk11s2"}],
         }]});
+        let c = parse_containers(json.to_string().as_bytes()).unwrap();
 
+        assert_eq!(c[0].reference, "disk11");
+        assert_eq!(c[0].physical_stores[0].device_identifier, "disk10s2");
+        assert_eq!(c[0].volumes.len(), 2);
+    }
+
+    #[test]
+    fn an_empty_or_foreign_container_is_not_accepted() {
+        let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+
+        assert!(container_holds_volume(
+            &ids(&["disk11s1", "disk11s2"]),
+            "disk11s1"
+        ));
+        assert!(!container_holds_volume(&[], "disk11s1"));
+        assert!(!container_holds_volume(&ids(&["disk11s2"]), "disk11s1"));
+    }
+
+    #[test]
+    fn partitions_of_a_physical_disk_are_parsed_strictly() {
+        let ok = serde_json::json!({"AllDisksAndPartitions": [{
+            "DeviceIdentifier": "disk10",
+            "Partitions": [
+                {"DeviceIdentifier": "disk10s1", "Content": "EFI"},
+                {"DeviceIdentifier": "disk10s2", "Content": "Apple_APFS"},
+            ],
+        }]});
         assert_eq!(
-            parse_container_volumes(json.to_string().as_bytes()).unwrap(),
-            ["disk11s1", "disk11s2"]
+            parse_partitions(ok.to_string().as_bytes(), "disk10").unwrap(),
+            [
+                ("disk10s1".to_owned(), "EFI".to_owned()),
+                ("disk10s2".to_owned(), "Apple_APFS".to_owned())
+            ]
         );
+        assert!(parse_partitions(ok.to_string().as_bytes(), "disk1").is_err());
+        assert!(parse_partitions(b"{}", "disk10").is_err());
+
+        let foreign = serde_json::json!({"AllDisksAndPartitions": [{
+            "DeviceIdentifier": "disk10",
+            "Partitions": [{"DeviceIdentifier": "disk3s1", "Content": "x"}],
+        }]});
+        assert!(parse_partitions(foreign.to_string().as_bytes(), "disk10").is_err());
+    }
+
+    #[test]
+    fn same_volume_needs_the_same_filesystem() {
+        let base = medium(serde_json::json!({})).unwrap();
+        let mut m = base.clone();
+        m.filesystem = Some("apfs".into());
+
+        assert!(!same_volume(&m, &base));
     }
 
     #[test]
