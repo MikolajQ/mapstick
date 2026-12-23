@@ -148,8 +148,10 @@ server reports is often zero or wrong.
 - **Linux** (udisks2 + polkit) and **Windows 10/11**. On Windows without a
   working OpenGL 2 driver (some virtual machines, Remote Desktop) MapStick
   switches to a software renderer by itself.
-- **macOS** builds from source, but has no drive support yet: download into a
-  folder and copy it yourself.
+- **macOS** builds from source. It lists the USB and SD card volumes mounted
+  under `/Volumes`, lets you pick one and can erase it to exFAT. Internal
+  disks, disk images, external SSDs on PCIe/Thunderbolt and APFS volumes are
+  not offered: reformat an APFS drive to exFAT or FAT32 in Disk Utility first.
 
 ## Installation
 

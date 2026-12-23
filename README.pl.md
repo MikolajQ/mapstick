@@ -151,8 +151,11 @@ przez serwer bywa zerowa albo błędna.
 - **Linux** (udisks2 + polkit) i **Windows 10/11**. Na Windows bez
   działającego sterownika OpenGL 2 (niektóre maszyny wirtualne, Pulpit
   zdalny) MapStick sam przełącza się na renderowanie programowe.
-- **macOS** buduje się ze źródeł, ale nie obsługuje jeszcze nośników: pobierz
-  do katalogu i skopiuj samodzielnie.
+- **macOS** buduje się ze źródeł. Wyświetla woluminy USB i kart SD zamontowane
+  w `/Volumes`, pozwala wybrać jeden i wymazać go do exFAT. Dyski wewnętrzne,
+  obrazy dysków, zewnętrzne SSD na PCIe/Thunderbolt i woluminy APFS nie są
+  oferowane: dysk w APFS najpierw sformatuj do exFAT lub FAT32 w Narzędziu
+  dyskowym.
 
 ## Instalacja
 
