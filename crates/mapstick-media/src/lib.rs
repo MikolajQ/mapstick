@@ -254,11 +254,11 @@ pub async fn list_media() -> Result<Vec<Medium>> {
 /// bezpieczeństwa na świeżo odczytanym stanie systemu. Zgoda użytkownika to
 /// jednak sprawa warstwy wyżej — ta funkcja niczego nie pyta.
 pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
     {
         backend::format_exfat(medium, label).await
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
     {
         let _ = (medium, label);
         Err(Error::Unsupported)

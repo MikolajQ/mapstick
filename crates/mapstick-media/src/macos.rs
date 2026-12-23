@@ -197,6 +197,82 @@ pub async fn list_media() -> Result<Vec<Medium>> {
         .map_err(backend)?
 }
 
+/// Czy `id` to węzeł wolumenu, np. `disk4s1` (nie cały dysk, nie ścieżka).
+fn is_volume_id(id: &str) -> bool {
+    let Some(rest) = id.strip_prefix("disk") else {
+        return false;
+    };
+    let Some((disk, slice)) = rest.split_once('s') else {
+        return false;
+    };
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+
+    digits(disk) && digits(slice)
+}
+
+/// Argumenty `diskutil` do wymazania wolumenu. Odmawia id, które nie jest
+/// węzłem wolumenu, i czyści etykietę (exFAT: do 11 znaków, bezpieczne znaki).
+fn erase_args(id: &str, label: &str) -> Result<Vec<String>> {
+    if !is_volume_id(id) {
+        return Err(Error::NotMounted(id.to_owned()));
+    }
+
+    let label: String = label
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(11)
+        .collect();
+    let label = if label.is_empty() {
+        "MAPSTICK".to_owned()
+    } else {
+        label
+    };
+
+    Ok(vec![
+        "eraseVolume".into(),
+        "ExFAT".into(),
+        label,
+        id.to_owned(),
+    ])
+}
+
+/// Formatuje wolumen do exFAT. **Kasuje wszystkie dane na nim.**
+///
+/// Tak jak w `windows.rs`, sprawdzenie bezpieczeństwa powtarzamy na świeżo
+/// odczytanej liście, zanim zbudujemy jakiekolwiek polecenie. Zgoda
+/// użytkownika to sprawa warstwy wyżej.
+pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
+    let current = list_media().await?;
+    if !current.iter().any(|m| m.id == medium.id) {
+        return Err(Error::SystemDisk(medium.id.clone()));
+    }
+
+    let args = erase_args(&medium.id, label)?;
+
+    tokio::task::spawn_blocking(move || {
+        // Argumenty idą osobno, bez powłoki.
+        let out = Command::new("diskutil")
+            .args(&args)
+            .output()
+            .map_err(backend)?;
+
+        if out.status.success() {
+            return Ok(());
+        }
+
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+        let msg = if stderr.is_empty() {
+            String::from_utf8_lossy(&out.stdout).trim().to_owned()
+        } else {
+            stderr
+        };
+
+        Err(Error::Service(msg))
+    })
+    .await
+    .map_err(backend)?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,5 +389,38 @@ mod tests {
         let m = medium(serde_json::json!({"VolumeName": "MY STICK", "MediaName": ""})).unwrap();
 
         assert_eq!(m.label, "MY STICK");
+    }
+
+    fn args(id: &str, label: &str) -> Result<Vec<String>> {
+        erase_args(id, label)
+    }
+
+    #[test]
+    fn erase_args_has_exactly_the_expected_shape() {
+        assert_eq!(
+            args("disk4s1", "MAPSTICK").unwrap(),
+            ["eraseVolume", "ExFAT", "MAPSTICK", "disk4s1"]
+        );
+    }
+
+    #[test]
+    fn the_label_is_sanitized_and_cut_to_eleven_characters() {
+        assert_eq!(
+            args("disk4s1", "my stick; rm -rf /").unwrap()[2],
+            "mystickrm-r"
+        );
+    }
+
+    #[test]
+    fn an_empty_label_falls_back() {
+        assert_eq!(args("disk4s1", "").unwrap()[2], "MAPSTICK");
+        assert_eq!(args("disk4s1", "!!!").unwrap()[2], "MAPSTICK");
+    }
+
+    #[test]
+    fn ids_that_are_not_volume_nodes_are_refused() {
+        for id in ["disk4", "/dev/disk4s1", "disk4s1; x", "", "disk3s1s1"] {
+            assert!(args(id, "X").is_err(), "{id:?} should be refused");
+        }
     }
 }
