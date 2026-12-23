@@ -1789,6 +1789,8 @@ impl Worker {
                     installed_model: installed_model.into(),
                     installed_version: installed_version.into(),
                     stale: stale.into(),
+                    large: m.is_large(),
+                    whole_drive: m.erases_whole_drive(),
                 }
             })
             .collect();
@@ -1996,9 +1998,12 @@ impl Worker {
 
         // Zapamiętujemy sam nośnik, nie indeks: lista może się zmienić
         // (odświeżenie, sortowanie), gdy okno potwierdzenia jest otwarte.
+        let (large, whole_drive) = (medium.is_large(), medium.erases_whole_drive());
         self.pending_format = Some(medium);
         self.with_ui(move |ui| {
             ui.set_format_target(target.into());
+            ui.set_format_large(large);
+            ui.set_format_whole_drive(whole_drive);
             ui.set_format_dialog(true);
         });
     }
