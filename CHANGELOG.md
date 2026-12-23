@@ -7,7 +7,8 @@
   are erased as a whole disk (every volume on them is wiped). Internal disks,
   disk images and external SSDs on PCIe/Thunderbolt are not offered.
 - All platforms: drives over 64 GiB are marked "Large drive" with a warning
-  sign in the list and a warning in the format confirmation.
+  sign in the list, and the format confirmation dialog warns about large
+  drives and whole-drive erase.
 
 ## 0.1.2
 

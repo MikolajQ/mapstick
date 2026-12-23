@@ -940,7 +940,7 @@ msgstr "Wymazywany cały dysk"
 
 #: ui/app.slint
 msgid "This is a large drive (over 64 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
-msgstr "To duży dysk (ponad 64 GiB), raczej dysk z danymi niż pendrive. Upewnij się, że to właściwy."
+msgstr "To duży dysk (ponad 64 GiB), raczej dysk z danymi niż pendrive. Upewnij się, że to właściwy dysk."
 
 #: ui/app.slint
 msgid "The whole drive is erased, including every volume on it."
