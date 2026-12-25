@@ -14,6 +14,10 @@ use nudl::version::VersionInfo;
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as backend;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as backend;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -54,17 +58,28 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// Katalogi, w których system montuje nośniki użytkownika. Cokolwiek
 /// zamontowanego poza nimi uznajemy za część systemu.
-const USER_MEDIA_PREFIXES: &[&str] = &["/run/media/", "/media/", "/mnt/"];
+const USER_MEDIA_PREFIXES: &[&str] = &[
+    "/run/media/",
+    "/media/",
+    "/mnt/",
+    // Na macOS system montuje wszystkie nośniki w `/Volumes`.
+    #[cfg(target_os = "macos")]
+    "/Volumes/",
+];
 
 /// Zapas doliczany do wymaganego miejsca. Serwis producenta bywa nierzetelny
 /// w podawaniu rozmiarów, a exFAT potrzebuje miejsca na metadane.
 pub const SPACE_MARGIN_PERCENT: u64 = 15;
 
+/// Nośnik większy niż typowy pendrive (64 GiB) to raczej dysk z danymi;
+/// interfejs ostrzega przed jego wymazaniem.
+pub const LARGE_MEDIUM_BYTES: u64 = 64 * 1024 * 1024 * 1024;
+
 /// Nośnik, na który wolno pisać.
 #[derive(Debug, Clone)]
 pub struct Medium {
     /// Identyfikator wolumenu — na Linuksie ścieżka urządzenia partycji
-    /// (`/dev/sdb1`), na Windows litera dysku (`E:`).
+    /// (`/dev/sdb1`), na Windows litera dysku (`E:`), na macOS węzeł wolumenu (`disk4s1`).
     pub id: String,
     /// Identyfikator całego napędu, do którego należy wolumen.
     pub drive_id: String,
@@ -88,9 +103,47 @@ impl Medium {
             .is_some_and(|fs| fs.eq_ignore_ascii_case("exfat"))
     }
 
+    /// Czy nośnik jest większy niż typowy pendrive ([`LARGE_MEDIUM_BYTES`]).
+    pub fn is_large(&self) -> bool {
+        self.total_bytes > LARGE_MEDIUM_BYTES
+    }
+
+    /// Czy formatowanie wymaże cały napęd, a nie tylko ten wolumen.
+    /// Tak jest na macOS dla APFS, który dzieli kontener z innymi wolumenami.
+    pub fn erases_whole_drive(&self) -> bool {
+        cfg!(target_os = "macos")
+            && self
+                .filesystem
+                .as_deref()
+                .is_some_and(|fs| fs.eq_ignore_ascii_case("apfs"))
+    }
+
     /// Czy zmieści się `needed` bajtów wraz z zapasem.
     pub fn fits(&self, needed: u64) -> bool {
         self.free_bytes >= with_margin(needed)
+    }
+
+    /// Czy na nośniku zabraknie miejsca na `needed` bajtów wraz z zapasem.
+    /// Zamontowany exFAT liczy się po wolnym miejscu; inny system plików
+    /// trzeba najpierw sformatować, co zwalnia wszystko, więc liczy się
+    /// pojemność całkowita. Przy `needed == 0` zawsze `false`.
+    pub fn lacks_space_for(&self, needed: u64) -> bool {
+        if needed == 0 {
+            return false;
+        }
+        let capacity = if self.is_exfat() && self.mount_point.is_some() {
+            self.free_bytes
+        } else {
+            self.total_bytes
+        };
+        capacity < with_margin(needed)
+    }
+
+    /// Czy wiersza nie wolno wybrać: nośnik jest zamontowany, ale nie jest
+    /// exFAT-em albo brakuje na nim miejsca na `needed` bajtów. Niezamontowany
+    /// można wybrać — wybór go zamontuje, a dopiero wtedy widać, co to za system.
+    pub fn blocks_selection(&self, needed: u64) -> bool {
+        self.mount_point.is_some() && (!self.is_exfat() || self.lacks_space_for(needed))
     }
 }
 
@@ -227,11 +280,11 @@ pub fn is_efi_partition_type(partition_type: &str) -> bool {
 /// Lista nośników, na które wolno pisać. Napędy systemowe nie trafiają tu
 /// w ogóle — są odfiltrowane, a nie tylko ukryte w interfejsie.
 pub async fn list_media() -> Result<Vec<Medium>> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     {
         backend::list_media().await
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         Err(Error::Unsupported)
     }
@@ -243,11 +296,11 @@ pub async fn list_media() -> Result<Vec<Medium>> {
 /// bezpieczeństwa na świeżo odczytanym stanie systemu. Zgoda użytkownika to
 /// jednak sprawa warstwy wyżej — ta funkcja niczego nie pyta.
 pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
     {
         backend::format_exfat(medium, label).await
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
     {
         let _ = (medium, label);
         Err(Error::Unsupported)
@@ -273,11 +326,11 @@ pub async fn mount(medium: &Medium) -> Result<PathBuf> {
 
 /// Wolne i całkowite miejsce w podanym katalogu.
 pub fn space_for(path: &Path) -> Result<Space> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     {
         backend::space_for(path)
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = path;
         Err(Error::Unsupported)
@@ -458,5 +511,79 @@ mod tests {
     fn margin_is_added_to_required_space() {
         assert_eq!(with_margin(100), 115);
         assert_eq!(with_margin(0), 0);
+    }
+
+    fn medium_of(total_bytes: u64, filesystem: &str) -> Medium {
+        Medium {
+            id: "x".into(),
+            drive_id: "x".into(),
+            label: String::new(),
+            mount_point: None,
+            filesystem: Some(filesystem.into()),
+            total_bytes,
+            free_bytes: 0,
+            connection: None,
+        }
+    }
+
+    fn space_medium(filesystem: &str, mounted: bool, total: u64, free: u64) -> Medium {
+        let mut m = medium_of(total, filesystem);
+        m.free_bytes = free;
+        m.mount_point = mounted.then(|| "/Volumes/X".into());
+        m
+    }
+
+    #[test]
+    fn lacks_space_is_false_when_nothing_is_needed() {
+        assert!(!space_medium("exfat", true, 0, 0).lacks_space_for(0));
+    }
+
+    #[test]
+    fn mounted_exfat_is_judged_by_free_space() {
+        assert!(space_medium("exfat", true, 1000, 100).lacks_space_for(100));
+        assert!(!space_medium("exfat", true, 1000, 900).lacks_space_for(100));
+    }
+
+    #[test]
+    fn fat32_is_judged_by_total_space() {
+        assert!(space_medium("msdos", true, 100, 10_000).lacks_space_for(100));
+        assert!(!space_medium("msdos", true, 1000, 0).lacks_space_for(100));
+    }
+
+    #[test]
+    fn blocks_selection_cases() {
+        assert!(!space_medium("exfat", true, 1000, 900).blocks_selection(100));
+        assert!(space_medium("exfat", true, 1000, 100).blocks_selection(100));
+        assert!(space_medium("msdos", true, 1000, 10_000).blocks_selection(100));
+        assert!(space_medium("apfs", true, 1000, 900).blocks_selection(100));
+        assert!(!space_medium("msdos", false, 1000, 0).blocks_selection(100));
+        assert!(!space_medium("exfat", true, 1000, 0).blocks_selection(0));
+        assert!(space_medium("msdos", true, 1000, 900).blocks_selection(0));
+    }
+
+    #[test]
+    fn exact_capacity_is_enough() {
+        assert!(!space_medium("exfat", true, 1000, 115).lacks_space_for(100));
+        assert!(space_medium("exfat", true, 1000, 114).lacks_space_for(100));
+    }
+
+    #[test]
+    fn a_drive_of_exactly_64_gib_is_not_large() {
+        assert!(!medium_of(64 * 1024 * 1024 * 1024, "exfat").is_large());
+    }
+
+    #[test]
+    fn one_byte_over_64_gib_is_large() {
+        assert!(medium_of(64 * 1024 * 1024 * 1024 + 1, "exfat").is_large());
+    }
+
+    #[test]
+    fn erases_whole_drive_is_true_for_apfs_only_on_macos() {
+        assert_eq!(
+            medium_of(1, "APFS").erases_whole_drive(),
+            cfg!(target_os = "macos")
+        );
+        assert!(!medium_of(1, "exfat").erases_whole_drive());
+        assert!(!medium_of(1, "msdos").erases_whole_drive());
     }
 }

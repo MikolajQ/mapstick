@@ -108,7 +108,8 @@ przez serwer bywa zerowa albo błędna.
   potwierdzeniu, które pokazuje nazwę, model i pojemność nośnika. Tuż przed
   formatowaniem sprawdzenie bezpieczeństwa powtarza się na świeżych danych.
   Na Linuksie przez udisks i polkit, na Windows przez okno UAC — bez roota
-  i bez konsoli administratora.
+  i bez konsoli administratora, na macOS przez `diskutil eraseVolume`
+  (dla dysków APFS `diskutil eraseDisk`, które kasuje cały dysk).
 - **Stare mapy znikają dopiero po sukcesie.** Pliki poprzedniego wydania,
   których nowe już nie używa, są usuwane dopiero, gdy nowe pobranie jest
   kompletne — nieudane pobranie nigdy nie zostawi pendrive'a bez działającej
@@ -151,8 +152,15 @@ przez serwer bywa zerowa albo błędna.
 - **Linux** (udisks2 + polkit) i **Windows 10/11**. Na Windows bez
   działającego sterownika OpenGL 2 (niektóre maszyny wirtualne, Pulpit
   zdalny) MapStick sam przełącza się na renderowanie programowe.
-- **macOS** buduje się ze źródeł, ale nie obsługuje jeszcze nośników: pobierz
-  do katalogu i skopiuj samodzielnie.
+- **macOS** buduje się ze źródeł. Wyświetla woluminy USB i kart SD
+  zamontowane w `/Volumes`, pozwala wybrać jeden i sformatować go do exFAT
+  (kasując dane). Dyski wewnętrzne, obrazy dysków i zewnętrzne dyski SSD
+  podłączone przez PCIe/Thunderbolt nigdy nie są oferowane. Dyski w APFS też
+  są wyświetlane: formatowanie takiego dysku kasuje cały dysk fizyczny
+  (wszystkie jego woluminy) do exFAT, a wiersz ma plakietkę „Wymazywany cały
+  dysk”.
+- **Ostrzeżenie o dużym dysku.** Na każdym systemie dysk większy niż 64 GiB jest
+  oznaczony znakiem ⚠ na liście, a potwierdzenie formatowania ostrzega o tym.
 
 ## Instalacja
 

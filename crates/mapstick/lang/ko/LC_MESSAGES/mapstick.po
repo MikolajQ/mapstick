@@ -794,3 +794,23 @@ msgstr "{} · {}{}"
 #: rust
 msgid "If the system was updated recently, restart the computer — the running kernel can no longer load its file system drivers."
 msgstr "최근에 시스템을 업데이트했다면 컴퓨터를 다시 시작하세요 — 실행 중인 커널이 파일 시스템 드라이버를 더 이상 불러올 수 없습니다."
+
+#: ui/app.slint
+msgid "Large drive"
+msgstr "대용량 드라이브"
+
+#: ui/app.slint
+msgid "Not enough space"
+msgstr "공간 부족"
+
+#: ui/app.slint
+msgid "Whole drive erased"
+msgstr "드라이브 전체 삭제"
+
+#: ui/app.slint
+msgid "This is a large drive (over 64 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
+msgstr "용량이 큰 드라이브(64GiB 초과)로, USB 메모리보다는 데이터 디스크일 가능성이 높습니다. 올바른 드라이브인지 확인하세요."
+
+#: ui/app.slint
+msgid "The whole drive is erased, including every volume on it."
+msgstr "드라이브에 있는 모든 볼륨을 포함하여 드라이브 전체가 삭제됩니다."

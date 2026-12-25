@@ -74,6 +74,12 @@ export struct MediumRow {
     installed_version: string,
     /// Rozmiar plików poprzedniego wydania. Puste — nie ma czego usuwać.
     stale: string,
+    /// Nośnik większy niż typowy pendrive, a przy formatowaniu wymazany
+    /// zostanie cały napęd — ostrzeżenia w wierszu.
+    large: bool,
+    whole-drive: bool,
+    low-space: bool,
+    disabled: bool,
 }
 
 /// Krzyżyk z zawijanym opisem.
@@ -239,6 +245,8 @@ export component AppWindow inherits Window {
     // --- potwierdzenie formatowania ---
     in property <bool> format-dialog: false;
     in property <string> format-target;
+    in property <bool> format-large: false;
+    in property <bool> format-whole-drive: false;
     in property <bool> formatting: false;
 
     // --- wybór pojazdu po VIN, gdy pasuje kilka ---
@@ -718,10 +726,12 @@ export component AppWindow inherits Window {
 
                 if root.media.length > 0: ListView {
                     for m[i] in root.media: Rectangle {
-                        height: 116px;
-                        background: root.selected-medium == i ? #4a90d922 : (mtouch.has-hover ? #8881 : transparent);
+                        height: (m.large || m.whole-drive || m.low-space) ? 140px : 116px;
+                        background: m.disabled ? transparent : (root.selected-medium == i ? #4a90d922 : (mtouch.has-hover ? #8881 : transparent));
 
                         mtouch := TouchArea {
+                            // Brak miejsca lub zły system plików: wiersz widać, ale nie da się go wybrać.
+                            enabled: !m.disabled;
                             clicked => { root.select-medium(i); }
                         }
 
@@ -732,27 +742,72 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 spacing: 3px;
                                 horizontal-stretch: 1;
-                                Text { text: m.label; font-weight: 700; overflow: elide; }
-                                Text { text: m.details; font-size: 12px; opacity: 0.75; overflow: elide; }
+                                Text { text: m.label; font-weight: 700; overflow: elide; opacity: m.disabled ? 0.5 : 1; }
+                                if m.large || m.whole-drive || m.low-space: HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+                                    if m.large: Rectangle {
+                                        background: #c0783033;
+                                        border-radius: 9px;
+                                        border-width: 1px;
+                                        border-color: #c07830;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            padding-top: 2px;
+                                            padding-bottom: 2px;
+                                            spacing: 4px;
+                                            Text { text: "⚠"; font-size: 12px; color: #c07830; vertical-alignment: center; }
+                                            Text { text: @tr("Large drive"); font-size: 11px; font-weight: 700; color: #c07830; vertical-alignment: center; }
+                                        }
+                                    }
+                                    if m.whole-drive: Rectangle {
+                                        background: #c0783033;
+                                        border-radius: 9px;
+                                        border-width: 1px;
+                                        border-color: #c07830;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            padding-top: 2px;
+                                            padding-bottom: 2px;
+                                            Text { text: @tr("Whole drive erased"); font-size: 11px; font-weight: 700; color: #c07830; vertical-alignment: center; }
+                                        }
+                                    }
+                                    if m.low-space: Rectangle {
+                                        background: #c0563f33;
+                                        border-radius: 9px;
+                                        border-width: 1px;
+                                        border-color: #c0563f;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            padding-top: 2px;
+                                            padding-bottom: 2px;
+                                            Text { text: @tr("Not enough space"); font-size: 11px; font-weight: 700; color: #c0563f; vertical-alignment: center; }
+                                        }
+                                    }
+                                }
+                                Text { text: m.details; font-size: 12px; opacity: m.disabled ? 0.4 : 0.75; overflow: elide; }
                                 Text {
                                     text: m.id;
                                     font-size: 11px;
                                     font-family: "monospace";
-                                    opacity: 0.6;
+                                    opacity: m.disabled ? 0.3 : 0.6;
                                     overflow: elide;
                                 }
                                 if m.installed_model != "": Text {
                                     text: @tr("found: {}", m.installed_model);
                                     font-size: 11px;
                                     font-family: "monospace";
-                                    opacity: 0.6;
+                                    opacity: m.disabled ? 0.3 : 0.6;
                                     overflow: elide;
                                 }
                                 if m.installed_version != "": Text {
                                     text: m.installed_version;
                                     font-size: 11px;
                                     font-family: "monospace";
-                                    opacity: 0.6;
+                                    opacity: m.disabled ? 0.3 : 0.6;
                                     overflow: elide;
                                 }
                             }
@@ -767,6 +822,7 @@ export component AppWindow inherits Window {
                                     font-size: 12px;
                                     font-weight: 700;
                                     wrap: word-wrap;
+                                    opacity: m.disabled ? 0.5 : 1;
                                     color: m.usable ? #4a9d5f : #c07830;
                                 }
                                 if m.stale != "": Button {
@@ -1124,7 +1180,7 @@ export component AppWindow inherits Window {
 
         Rectangle {
             width: 520px;
-            height: 260px;
+            height: 260px + (root.format-large ? 56px : 0px) + (root.format-whole-drive ? 48px : 0px);
             background: #2b2b2b;
             border-radius: 8px;
             border-width: 1px;
@@ -1155,6 +1211,22 @@ export component AppWindow inherits Window {
                     color: #c8c8c8;
                     wrap: word-wrap;
                     vertical-stretch: 1;
+                }
+
+                if root.format-large: Text {
+                    text: @tr("This is a large drive (over 64 GiB), more likely a data disk than a USB stick. Make sure it is the right one.");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: #c07830;
+                    wrap: word-wrap;
+                }
+
+                if root.format-whole-drive: Text {
+                    text: @tr("The whole drive is erased, including every volume on it.");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: #c07830;
+                    wrap: word-wrap;
                 }
 
                 HorizontalLayout {
