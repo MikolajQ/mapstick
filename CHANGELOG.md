@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
 
 - Australia and Mexico in the region list. The maker's server has offered
   updates for both; MapStick just didn't list them.
