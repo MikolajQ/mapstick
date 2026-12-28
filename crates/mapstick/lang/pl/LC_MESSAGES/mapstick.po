@@ -235,6 +235,14 @@ msgid "Middle East"
 msgstr "Bliski Wschód"
 
 #: rust
+msgid "Australia"
+msgstr "Australia"
+
+#: rust
+msgid "Mexico"
+msgstr "Meksyk"
+
+#: rust
 msgid "New Zealand"
 msgstr "Nowa Zelandia"
 

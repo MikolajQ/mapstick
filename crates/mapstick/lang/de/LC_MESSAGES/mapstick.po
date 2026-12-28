@@ -187,6 +187,12 @@ msgstr "Südkorea"
 msgid "Middle East"
 msgstr "Naher Osten"
 
+msgid "Australia"
+msgstr "Australien"
+
+msgid "Mexico"
+msgstr "Mexiko"
+
 msgid "New Zealand"
 msgstr "Neuseeland"
 

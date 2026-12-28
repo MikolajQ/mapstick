@@ -187,6 +187,12 @@ msgstr "대한민국"
 msgid "Middle East"
 msgstr "중동"
 
+msgid "Australia"
+msgstr "호주"
+
+msgid "Mexico"
+msgstr "멕시코"
+
 msgid "New Zealand"
 msgstr "뉴질랜드"
 

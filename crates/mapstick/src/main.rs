@@ -49,6 +49,7 @@ slint::include_modules!();
 /// Regiony obsługiwane przez serwis producenta, w kolejności wyświetlania.
 const REGIONS: &[(&str, &str)] = &[
     ("EU", "Europe"),
+    ("AU", "Australia"),
     ("BR", "Brazil"),
     ("CA", "Canada"),
     ("ID", "Indonesia"),
@@ -56,6 +57,7 @@ const REGIONS: &[(&str, &str)] = &[
     ("JP", "Japan"),
     ("KR", "South Korea"),
     ("ME", "Middle East"),
+    ("MX", "Mexico"),
     ("NZ", "New Zealand"),
     ("RU", "Russia and CIS"),
     ("SG", "Singapore"),
@@ -3373,6 +3375,9 @@ fn main() -> Result<()> {
     #[cfg(windows)]
     fit_on_screen(&ui);
 
+    #[cfg(target_os = "macos")]
+    make_window_opaque(&ui);
+
     if let Err(e) = ui.run() {
         #[cfg(windows)]
         if needs_software_renderer(&e) {
@@ -3447,6 +3452,33 @@ fn fit_on_screen(ui: &AppWindow) {
 
     if let Err(e) = spawned {
         tracing::debug!("Could not fit the window to the screen: {e}");
+    }
+}
+
+/// Slint tworzy okna winit jako przezroczyste. Na macOS pasek tytułu nie ma
+/// własnego tła — to, co widać pod nim, jest tłem okna — więc przy
+/// przezroczystym oknie pasek robi się przezroczysty, a przyciski i tytuł
+/// wiszą nad pulpitem. Interfejs i tak maluje całe okno nieprzezroczystym
+/// tłem, więc przezroczystość do niczego nie służy.
+///
+/// Okno winit powstaje dopiero w pętli zdarzeń — stąd zadanie asynchroniczne,
+/// które na nie czeka.
+#[cfg(target_os = "macos")]
+fn make_window_opaque(ui: &AppWindow) {
+    use slint::winit_030::WinitWindowAccessor;
+
+    let weak = ui.as_weak();
+    let spawned = slint::spawn_local(async move {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        if let Ok(window) = ui.window().winit_window().await {
+            window.set_transparent(false);
+        }
+    });
+
+    if let Err(e) = spawned {
+        tracing::debug!("Could not make the window opaque: {e}");
     }
 }
 

@@ -9,12 +9,16 @@
 #
 # The archive is reproducible: the same tag gives the same bytes.
 #
-# Usage: packaging/source-tarball.sh <tag> <output dir>
+# A branch works too, for trial builds; a slash in its name becomes a dash
+# (feature/x gives mapstick-feature-x-vendored.tar.xz).
+#
+# Usage: packaging/source-tarball.sh <tag or branch> <output dir>
 set -euo pipefail
 
 tag=$1
 out=$(realpath -m "$2")
 version=${tag#v}
+version=${version//\//-}
 name=mapstick-$version
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
