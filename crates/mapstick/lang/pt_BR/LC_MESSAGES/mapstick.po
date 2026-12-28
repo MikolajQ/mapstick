@@ -810,13 +810,5 @@ msgid "Not enough space"
 msgstr "Espaço insuficiente"
 
 #: ui/app.slint
-msgid "Whole drive erased"
-msgstr "Unidade inteira apagada"
-
-#: ui/app.slint
 msgid "This is a large drive (over 64 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
 msgstr "Esta é uma unidade grande (mais de 64 GiB), mais provavelmente um disco de dados do que um pen drive. Confirme se é a unidade certa."
-
-#: ui/app.slint
-msgid "The whole drive is erased, including every volume on it."
-msgstr "A unidade inteira é apagada, incluindo todos os volumes nela."

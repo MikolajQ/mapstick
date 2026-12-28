@@ -3,14 +3,13 @@
 ## Unreleased
 
 - macOS: MapStick lists mounted USB and SD card volumes under `/Volumes`, lets
-  you choose one and can erase it to exFAT. APFS drives are listed too and
-  are erased as a whole disk (every volume on them is wiped). Internal disks,
-  disk images and external SSDs on PCIe/Thunderbolt are not offered.
+  you choose one and can erase it to exFAT. Internal disks, disk images,
+  external SSDs on PCIe/Thunderbolt, APFS volumes and drives that hold a
+  system or a backup are not offered.
 - All platforms: drives over 64 GiB are marked "Large drive" with a warning
-  sign in the list, drives too small for the selected map are marked "Not
-  enough space", drives that need formatting or lack space are shown but
-  can't be selected, and the format confirmation dialog
-  warns about large drives and whole-drive erase.
+  sign in the list and in the format confirmation, drives too small for the
+  selected map are marked "Not enough space", and drives that need formatting
+  are shown but can't be selected until they are formatted.
 
 ## 0.1.3
 

@@ -1347,16 +1347,16 @@ impl Worker {
 
         // Nośnik wskazany wcześniej kliknięciem, o ile wciąż jest podłączony.
         if let Some(chosen) = &self.chosen_medium
-            && self
-                .media
-                .iter()
-                .any(|m| m.mount_point.as_deref() == Some(chosen.as_path()))
+            && self.media.iter().any(|m| {
+                m.mount_point.as_deref() == Some(chosen.as_path()) && !m.blocks_selection()
+            })
         {
             return Some(chosen.clone());
         }
 
         match self.media.as_slice() {
-            [only] => only.mount_point.clone(),
+            // Na nośnik, którego nie wolno wybrać, nie proponujemy też kopiowania.
+            [only] if !only.blocks_selection() => only.mount_point.clone(),
             _ => None,
         }
     }
@@ -1792,9 +1792,9 @@ impl Worker {
                     installed_version: installed_version.into(),
                     stale: stale.into(),
                     large: m.is_large(),
-                    whole_drive: m.erases_whole_drive(),
-                    low_space: m.lacks_space_for(needed),
-                    disabled: m.blocks_selection(needed),
+                    // Komplet bieżącej wersji już tu leży: miejsca nie trzeba.
+                    low_space: !same_version && m.lacks_space_for(needed),
+                    disabled: m.blocks_selection(),
                 }
             })
             .collect();
@@ -1913,7 +1913,7 @@ impl Worker {
 
         // Interfejs też blokuje wybór takiego nośnika, ale tędy przechodzi
         // również automatyczny wybór jedynego nośnika (`adopt_single_medium`).
-        if medium.blocks_selection(self.required_bytes()) {
+        if medium.blocks_selection() {
             return;
         }
 
@@ -1928,9 +1928,9 @@ impl Worker {
                         // go (bezpieczniej odmówić niż wybrać nieistniejący).
                         return;
                     };
-                    // Dopiero zamontowany ujawnia system plików i wolne
-                    // miejsce — taki, który się nie nadaje, nie jest wybierany.
-                    if self.media[index].blocks_selection(self.required_bytes()) {
+                    // Dopiero zamontowany ujawnia system plików — taki, który
+                    // się nie nadaje, nie jest wybierany.
+                    if self.media[index].blocks_selection() {
                         return;
                     }
                     (mount, index)
@@ -2013,12 +2013,11 @@ impl Worker {
 
         // Zapamiętujemy sam nośnik, nie indeks: lista może się zmienić
         // (odświeżenie, sortowanie), gdy okno potwierdzenia jest otwarte.
-        let (large, whole_drive) = (medium.is_large(), medium.erases_whole_drive());
+        let large = medium.is_large();
         self.pending_format = Some(medium);
         self.with_ui(move |ui| {
             ui.set_format_target(target.into());
             ui.set_format_large(large);
-            ui.set_format_whole_drive(whole_drive);
             ui.set_format_dialog(true);
         });
     }

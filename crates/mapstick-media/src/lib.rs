@@ -108,16 +108,6 @@ impl Medium {
         self.total_bytes > LARGE_MEDIUM_BYTES
     }
 
-    /// Czy formatowanie wymaże cały napęd, a nie tylko ten wolumen.
-    /// Tak jest na macOS dla APFS, który dzieli kontener z innymi wolumenami.
-    pub fn erases_whole_drive(&self) -> bool {
-        cfg!(target_os = "macos")
-            && self
-                .filesystem
-                .as_deref()
-                .is_some_and(|fs| fs.eq_ignore_ascii_case("apfs"))
-    }
-
     /// Czy zmieści się `needed` bajtów wraz z zapasem.
     pub fn fits(&self, needed: u64) -> bool {
         self.free_bytes >= with_margin(needed)
@@ -126,9 +116,10 @@ impl Medium {
     /// Czy na nośniku zabraknie miejsca na `needed` bajtów wraz z zapasem.
     /// Zamontowany exFAT liczy się po wolnym miejscu; inny system plików
     /// trzeba najpierw sformatować, co zwalnia wszystko, więc liczy się
-    /// pojemność całkowita. Przy `needed == 0` zawsze `false`.
+    /// pojemność całkowita. Przy `needed == 0` zawsze `false`, tak samo przy
+    /// nieznanej pojemności (Windows podaje 0 dla niesformatowanego nośnika).
     pub fn lacks_space_for(&self, needed: u64) -> bool {
-        if needed == 0 {
+        if needed == 0 || self.total_bytes == 0 {
             return false;
         }
         let capacity = if self.is_exfat() && self.mount_point.is_some() {
@@ -140,10 +131,13 @@ impl Medium {
     }
 
     /// Czy wiersza nie wolno wybrać: nośnik jest zamontowany, ale nie jest
-    /// exFAT-em albo brakuje na nim miejsca na `needed` bajtów. Niezamontowany
-    /// można wybrać — wybór go zamontuje, a dopiero wtedy widać, co to za system.
-    pub fn blocks_selection(&self, needed: u64) -> bool {
-        self.mount_point.is_some() && (!self.is_exfat() || self.lacks_space_for(needed))
+    /// exFAT-em. Niezamontowany można wybrać — wybór go zamontuje, a dopiero
+    /// wtedy widać, co to za system.
+    ///
+    /// Brak miejsca nie blokuje: na pełnym nośniku mogą leżeć właśnie te mapy
+    /// albo ich przerwane pobieranie, które trzeba móc dokończyć.
+    pub fn blocks_selection(&self) -> bool {
+        self.mount_point.is_some() && !self.is_exfat()
     }
 }
 
@@ -551,14 +545,17 @@ mod tests {
     }
 
     #[test]
-    fn blocks_selection_cases() {
-        assert!(!space_medium("exfat", true, 1000, 900).blocks_selection(100));
-        assert!(space_medium("exfat", true, 1000, 100).blocks_selection(100));
-        assert!(space_medium("msdos", true, 1000, 10_000).blocks_selection(100));
-        assert!(space_medium("apfs", true, 1000, 900).blocks_selection(100));
-        assert!(!space_medium("msdos", false, 1000, 0).blocks_selection(100));
-        assert!(!space_medium("exfat", true, 1000, 0).blocks_selection(0));
-        assert!(space_medium("msdos", true, 1000, 900).blocks_selection(0));
+    fn an_unknown_capacity_is_not_a_lack_of_space() {
+        assert!(!space_medium("", true, 0, 0).lacks_space_for(100));
+    }
+
+    #[test]
+    fn only_a_mounted_medium_without_exfat_blocks_selection() {
+        assert!(!space_medium("exfat", true, 1000, 900).blocks_selection());
+        // Pełny: może trzymać bieżące mapy albo przerwane pobieranie.
+        assert!(!space_medium("exfat", true, 1000, 0).blocks_selection());
+        assert!(space_medium("msdos", true, 1000, 900).blocks_selection());
+        assert!(!space_medium("msdos", false, 1000, 0).blocks_selection());
     }
 
     #[test]
@@ -575,15 +572,5 @@ mod tests {
     #[test]
     fn one_byte_over_64_gib_is_large() {
         assert!(medium_of(64 * 1024 * 1024 * 1024 + 1, "exfat").is_large());
-    }
-
-    #[test]
-    fn erases_whole_drive_is_true_for_apfs_only_on_macos() {
-        assert_eq!(
-            medium_of(1, "APFS").erases_whole_drive(),
-            cfg!(target_os = "macos")
-        );
-        assert!(!medium_of(1, "exfat").erases_whole_drive());
-        assert!(!medium_of(1, "msdos").erases_whole_drive());
     }
 }
