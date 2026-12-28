@@ -49,6 +49,7 @@ slint::include_modules!();
 /// Regiony obsługiwane przez serwis producenta, w kolejności wyświetlania.
 const REGIONS: &[(&str, &str)] = &[
     ("EU", "Europe"),
+    ("AU", "Australia"),
     ("BR", "Brazil"),
     ("CA", "Canada"),
     ("ID", "Indonesia"),
@@ -56,6 +57,7 @@ const REGIONS: &[(&str, &str)] = &[
     ("JP", "Japan"),
     ("KR", "South Korea"),
     ("ME", "Middle East"),
+    ("MX", "Mexico"),
     ("NZ", "New Zealand"),
     ("RU", "Russia and CIS"),
     ("SG", "Singapore"),

@@ -64,10 +64,10 @@ route doesn't — and that is the route MapStick takes.
 
 ### Find your car
 
-- **Brand and region.** Hyundai, Kia and Genesis in 13 regions: Europe, Brazil,
-  Canada, India, Indonesia, Japan, Middle East, New Zealand, Russia and CIS,
-  Singapore, South Korea, Türkiye and the United States. The model list loads
-  as soon as you pick them.
+- **Brand and region.** Hyundai, Kia and Genesis in 15 regions: Europe,
+  Australia, Brazil, Canada, India, Indonesia, Japan, Mexico, Middle East, New
+  Zealand, Russia and CIS, Singapore, South Korea, Türkiye and the United
+  States. The model list loads as soon as you pick them.
 - **Filter** the list by name, model ID or software version.
 - **By VIN.** Type the 17-character VIN and MapStick asks the maker's update
   site which model it is, exactly as the site does when you use it in a

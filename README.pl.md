@@ -65,10 +65,10 @@ nie ma — i to nią idzie MapStick.
 
 ### Znajdź swoje auto
 
-- **Marka i region.** Hyundai, Kia i Genesis w 13 regionach: Europa, Brazylia,
-  Bliski Wschód, Indie, Indonezja, Japonia, Kanada, Korea Południowa, Nowa
-  Zelandia, Rosja i WNP, Singapur, Turcja i Stany Zjednoczone. Lista modeli
-  wczytuje się od razu po wyborze.
+- **Marka i region.** Hyundai, Kia i Genesis w 15 regionach: Europa,
+  Australia, Brazylia, Bliski Wschód, Indie, Indonezja, Japonia, Kanada, Korea
+  Południowa, Meksyk, Nowa Zelandia, Rosja i WNP, Singapur, Turcja i Stany
+  Zjednoczone. Lista modeli wczytuje się od razu po wyborze.
 - **Filtr** po nazwie, identyfikatorze modelu albo wersji oprogramowania.
 - **Po VIN.** Wpisz 17-znakowy numer VIN, a MapStick zapyta stronę
   aktualizacji producenta, jaki to model — dokładnie tak, jak robi to ta

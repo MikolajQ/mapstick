@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Australia and Mexico in the region list. The maker's server has offered
+  updates for both; MapStick just didn't list them.
+
 ## 0.1.2
 
 Security update: no new features, only dependency updates.

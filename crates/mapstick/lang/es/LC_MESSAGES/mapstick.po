@@ -187,6 +187,12 @@ msgstr "Corea del Sur"
 msgid "Middle East"
 msgstr "Oriente Medio"
 
+msgid "Australia"
+msgstr "Australia"
+
+msgid "Mexico"
+msgstr "México"
+
 msgid "New Zealand"
 msgstr "Nueva Zelanda"
 
