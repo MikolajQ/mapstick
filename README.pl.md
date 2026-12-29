@@ -61,6 +61,14 @@ online, gdy skończy się okres bezpłatny (w przypadku Hyundai Bluelink
 w Europie — trzy lata od rejestracji). Droga przez pendrive takiego warunku
 nie ma — i to nią idzie MapStick.
 
+Aktualizacje przygotowane MapStickiem zainstalowały się poprawnie w autach:
+
+- Hyundai IONIQ 5 (Europa),
+- Hyundai Kona Electric 2021 (USA), aktualizacja z listopada 2026.
+
+Działa w innym aucie? [Daj znać](https://github.com/MikolajQ/mapstick/issues),
+a dopiszę je do listy. Nie podawaj numeru VIN.
+
 ## Funkcje
 
 ### Znajdź swoje auto

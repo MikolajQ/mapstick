@@ -60,6 +60,14 @@ updates need an active connected-services subscription once the free period
 ends (for Hyundai Bluelink in Europe, three years from registration). The USB
 route doesn't — and that is the route MapStick takes.
 
+Updates prepared with MapStick have been installed successfully in:
+
+- Hyundai IONIQ 5 (Europe),
+- Hyundai Kona Electric 2021 (USA), November 2026 update.
+
+Has it worked in another car? [Let me know](https://github.com/MikolajQ/mapstick/issues),
+and I'll add it. Please leave out your VIN.
+
 ## Features
 
 ### Find your car
