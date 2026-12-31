@@ -156,9 +156,9 @@ przez serwer bywa zerowa albo błędna.
 
 - Interfejs **po polsku, angielsku, niemiecku, francusku, hiszpańsku,
   portugalsku (Brazylia) i koreańsku**, zgodnie z językiem systemu.
-- **Linux** (udisks2 + polkit) i **Windows 10/11**. Na Windows bez
-  działającego sterownika OpenGL 2 (niektóre maszyny wirtualne, Pulpit
-  zdalny) MapStick sam przełącza się na renderowanie programowe.
+- **Linux** (udisks2 + polkit) i **Windows 10/11**. Bez działającego
+  sterownika grafiki (niektóre maszyny wirtualne, Pulpit zdalny, Linux na
+  Chromebooku) MapStick sam przełącza się na renderowanie programowe.
 - **macOS**: jest wersja `.dmg`, ale wykrywanie nośników nie jest jeszcze
   zaimplementowane: pobierz do katalogu i skopiuj samodzielnie.
 

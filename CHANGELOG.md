@@ -11,6 +11,10 @@
   VIN.
 - The filter field is now cleared together with the filter when the brand or
   region changes.
+- Linux: without a graphics driver (Linux on a Chromebook, some virtual
+  machines) the window was so slow that lists didn't open and the filter field
+  took no text. MapStick now notices this and switches to a software renderer
+  by itself.
 
 ## 0.1.3
 

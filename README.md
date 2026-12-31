@@ -153,9 +153,9 @@ server reports is often zero or wrong.
 
 - Interface in **English, Polish, German, French, Spanish, Brazilian
   Portuguese and Korean**, following the system language.
-- **Linux** (udisks2 + polkit) and **Windows 10/11**. On Windows without a
-  working OpenGL 2 driver (some virtual machines, Remote Desktop) MapStick
-  switches to a software renderer by itself.
+- **Linux** (udisks2 + polkit) and **Windows 10/11**. Without a working
+  graphics driver (some virtual machines, Remote Desktop, Linux on a
+  Chromebook) MapStick switches to a software renderer by itself.
 - **macOS**: a `.dmg` build exists, but drive detection is not implemented yet:
   download into a folder and copy it yourself.
 
