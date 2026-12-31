@@ -342,9 +342,15 @@ pub fn read_installed(directory: &Path) -> Result<Option<Installed>> {
         let entry = entry.map_err(|e| Error::ReadDir(directory.to_owned(), e))?;
         let path = entry.path();
 
-        if path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("ver"))
+        // macOS zapisuje na exFAT-cie obok każdego pliku cień `._nazwa`.
+        let sidecar = path
+            .file_name()
+            .is_some_and(|n| n.as_encoded_bytes().starts_with(b"._"));
+
+        if !sidecar
+            && path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("ver"))
         {
             ver_files.push(path);
         }
@@ -425,6 +431,20 @@ mod tests {
         std::fs::write(dir.path().join("pierwszy.enc"), b"za krotki").unwrap();
 
         assert!(!read_installed(dir.path()).unwrap().unwrap().complete);
+    }
+
+    /// macOS dopisuje do każdego pliku na exFAT-cie plik-cień `._nazwa`.
+    /// Cień manifestu nie jest drugim manifestem.
+    #[test]
+    fn macos_sidecar_files_are_not_a_second_ver_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let ver = firmware(dir.path(), &[("pierwszy.enc", 64)]);
+        std::fs::write(dir.path().join("._New_IONIQ5_EUR.ver"), b"\x00\x05\x16\x07").unwrap();
+        assert!(ver.exists());
+
+        let installed = read_installed(dir.path()).unwrap().unwrap();
+
+        assert_eq!(installed.firmware_version, "NE1.ERT.001");
     }
 
     fn usb() -> DriveFacts {
