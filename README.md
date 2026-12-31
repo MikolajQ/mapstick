@@ -60,6 +60,14 @@ updates need an active connected-services subscription once the free period
 ends (for Hyundai Bluelink in Europe, three years from registration). The USB
 route doesn't — and that is the route MapStick takes.
 
+Updates prepared with MapStick have been installed successfully in:
+
+- Hyundai IONIQ 5 (Europe),
+- Hyundai Kona Electric 2021 (USA), November 2026 update.
+
+Has it worked in another car? [Let me know](https://github.com/MikolajQ/mapstick/issues),
+and I'll add it. Please leave out your VIN.
+
 ## Features
 
 ### Find your car
@@ -157,6 +165,8 @@ server reports is often zero or wrong.
   Utility first.
 - **Large drive warning.** On every platform, a drive over 64 GiB is marked
   with a ⚠ sign in the list and the format confirmation warns about it.
+- **macOS**: a `.dmg` build exists, but drive detection is not implemented yet:
+  download into a folder and copy it yourself.
 
 ## Installation
 
@@ -242,6 +252,24 @@ cd mapstick-*-x86_64-linux
 the packages pull it in) and a **polkit** agent for formatting. exFAT
 formatting needs **exfatprogs**. Background checks use a systemd user timer,
 falling back to cron or a login autostart entry.
+
+### macOS
+
+Download `MapStick-<version>-macos-universal.dmg` from the
+[latest release](https://github.com/MikolajQ/mapstick/releases/latest), open it
+and drag MapStick to Applications. It runs on both Apple Silicon and Intel Macs.
+Drive detection is not available on macOS yet, so download into a folder and
+copy the files to the drive yourself.
+
+The app is not notarized, so Gatekeeper blocks the first launch. After the
+blocked attempt, go to **System Settings → Privacy & Security** and click
+**Open Anyway**, or run:
+
+```
+xattr -dr com.apple.quarantine /Applications/MapStick.app
+```
+
+On macOS 14 and older, right-clicking MapStick and choosing **Open** also works.
 
 ### Windows
 

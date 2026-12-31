@@ -875,6 +875,14 @@ msgid "The maker does not know this VIN in the region {}. Check the number, or p
 msgstr "Producent nie zna tego VIN w regionie {}. Sprawdź numer albo wybierz model z listy."
 
 #: rust
+msgid "The maker knows this car ({}), but gives no software for its VIN in the region {}. If the region is right, pick your model from the filtered list."
+msgstr "Producent zna to auto ({}), ale dla tego numeru VIN nie podaje oprogramowania w regionie {}. Jeśli region się zgadza, wybierz swój model z zawężonej listy."
+
+#: rust
+msgid "The maker knows this car ({}), but gives no software for its VIN in the region {}. If the region is right, pick the model from the list."
+msgstr "Producent zna to auto ({}), ale dla tego numeru VIN nie podaje oprogramowania w regionie {}. Jeśli region się zgadza, wybierz model z listy."
+
+#: rust
 msgid "The maker lists {} ({}), but its software is not in the download catalogue for this region."
 msgstr "Producent wymienia {} ({}), ale tego oprogramowania nie ma w katalogu pobrań dla tego regionu."
 

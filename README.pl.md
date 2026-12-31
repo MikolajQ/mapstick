@@ -61,6 +61,14 @@ online, gdy skończy się okres bezpłatny (w przypadku Hyundai Bluelink
 w Europie — trzy lata od rejestracji). Droga przez pendrive takiego warunku
 nie ma — i to nią idzie MapStick.
 
+Aktualizacje przygotowane MapStickiem zainstalowały się poprawnie w autach:
+
+- Hyundai IONIQ 5 (Europa),
+- Hyundai Kona Electric 2021 (USA), aktualizacja z listopada 2026.
+
+Działa w innym aucie? [Daj znać](https://github.com/MikolajQ/mapstick/issues),
+a dopiszę je do listy. Nie podawaj numeru VIN.
+
 ## Funkcje
 
 ### Znajdź swoje auto
@@ -160,6 +168,8 @@ przez serwer bywa zerowa albo błędna.
   w Narzędziu dyskowym.
 - **Ostrzeżenie o dużym dysku.** Na każdym systemie dysk większy niż 64 GiB jest
   oznaczony znakiem ⚠ na liście, a potwierdzenie formatowania ostrzega o tym.
+- **macOS**: jest wersja `.dmg`, ale wykrywanie nośników nie jest jeszcze
+  zaimplementowane: pobierz do katalogu i skopiuj samodzielnie.
 
 ## Instalacja
 
@@ -246,6 +256,25 @@ paczki doinstalowują go same) i agenta **polkit** do formatowania.
 Formatowanie do exFAT wymaga pakietu **exfatprogs**. Sprawdzanie w tle
 korzysta z timera użytkownika systemd, a bez niego z crona albo
 z uruchamiania przy logowaniu.
+
+### macOS
+
+Pobierz `MapStick-<wersja>-macos-universal.dmg` z
+[najnowszego wydania](https://github.com/MikolajQ/mapstick/releases/latest),
+otwórz go i przeciągnij MapStick do Programów. Działa zarówno na Macach z Apple
+Silicon, jak i z Intelem. Wykrywanie nośników nie jest jeszcze dostępne na
+macOS, więc pobierz do katalogu i skopiuj pliki na pendrive samodzielnie.
+
+Aplikacja nie jest notaryzowana, więc Gatekeeper zablokuje pierwsze
+uruchomienie. Po zablokowanej próbie wejdź w **Ustawienia systemowe →
+Prywatność i ochrona** i kliknij **Otwórz mimo to**, albo uruchom:
+
+```
+xattr -dr com.apple.quarantine /Applications/MapStick.app
+```
+
+W macOS 14 i starszych działa też kliknięcie MapStick prawym przyciskiem i
+wybranie **Otwórz**.
 
 ### Windows
 

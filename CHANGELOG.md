@@ -10,6 +10,15 @@
   sign in the list and in the format confirmation, drives too small for the
   selected map are marked "Not enough space", and drives that need formatting
   are shown but can't be selected until they are formatted.
+- macOS: the release workflow now builds `MapStick-<version>-macos-universal.dmg`
+  (universal arm64 + x86_64, ad-hoc signed, not notarized). Drive detection is
+  not available on macOS yet.
+- VIN search: when the maker knows the car but gives no software for it (this
+  happens with every Australian VIN we tried), MapStick now says so and filters
+  the list by the model name. Before, it said that the maker doesn't know the
+  VIN.
+- The filter field is now cleared together with the filter when the brand or
+  region changes.
 
 ## 0.1.3
 

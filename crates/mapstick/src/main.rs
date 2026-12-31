@@ -509,6 +509,14 @@ impl Worker {
         self.with_ui(move |ui| ui.set_busy(busy));
     }
 
+    /// Ustawia filtr od strony programu — razem z polem w oknie, żeby lista
+    /// nie była zawężona czymś, czego nie widać.
+    fn set_filter(&mut self, filter: String) {
+        let text = filter.clone();
+        self.filter = filter;
+        self.with_ui(move |ui| ui.set_filter_text(text.into()));
+    }
+
     fn push_rows(&mut self) {
         let needle = self.filter.to_lowercase();
 
@@ -1102,7 +1110,7 @@ impl Worker {
 
         let count = entries.len();
         self.entries = entries;
-        self.filter.clear();
+        self.set_filter(String::new());
         self.push_rows();
 
         self.set_status(tr!("Models found: {}.", count), false);
@@ -2893,22 +2901,33 @@ impl Worker {
         let selected = BRAND_NAMES[self.brand_position()];
         let region = self.region.clone();
         let mut found = Vec::new();
+        let mut known: Option<(&'static str, String)> = None;
         let mut errors = Vec::new();
 
         for brand in vin::brand_order(&vin, selected, BRAND_NAMES) {
             let code = BRANDS[brand_index(brand)].as_code_str();
 
             match within_time_limit(vin::search(brand, code, &region, &vin)).await {
-                Ok(Some(candidates)) if !candidates.is_empty() => {
+                Ok(vin::Answer::Found(candidates)) => {
                     found = candidates;
                     break;
                 }
-                Ok(_) => {}
+                Ok(vin::Answer::NoSoftware { model }) => {
+                    known.get_or_insert((brand, model));
+                }
+                Ok(vin::Answer::Unknown) => {}
                 Err(e) => errors.push(format!("{brand}: {}", e.root_cause())),
             }
         }
 
         self.set_busy(false);
+
+        if found.is_empty()
+            && let Some((brand, model)) = known
+        {
+            self.show_known_model(brand, model).await;
+            return;
+        }
 
         if found.is_empty() {
             let message = if errors.is_empty() {
@@ -2954,6 +2973,50 @@ impl Worker {
             ui.set_vin_choices(ModelRc::new(VecModel::from(rows)));
             ui.set_vin_dialog(true);
         });
+    }
+
+    /// Serwis zna auto, ale nie podał oprogramowania: zostaje wybór z listy,
+    /// zawężonej do nazwy modelu, jeśli taka na niej jest.
+    async fn show_known_model(&mut self, brand: &'static str, model: String) {
+        let (brand, region) = (brand_index(brand), region_index(&self.region));
+
+        // Po nieudanym pobraniu lista jest pusta, więc próbujemy jeszcze raz.
+        if brand != self.brand_position() || self.entries.is_empty() {
+            let b = brand as i32;
+            self.with_ui(move |ui| ui.set_brand_index(b));
+            self.set_busy(true);
+            let loaded = self.load_models(brand, region).await;
+            self.set_busy(false);
+
+            if let Err(e) = loaded {
+                self.set_status(tr!("Could not fetch the list: {}", e), true);
+                return;
+            }
+        }
+
+        let names: Vec<&str> = self.entries.iter().map(|e| e.car.name.as_str()).collect();
+        let filter = vin::list_filter(&model, &names);
+        let filtered = filter.is_some();
+        self.set_filter(filter.unwrap_or_default());
+        self.push_rows();
+
+        let message = if filtered {
+            tr!(
+                "The maker knows this car ({}), but gives no software for its VIN in \
+                 the region {}. If the region is right, pick your model from the \
+                 filtered list.",
+                model,
+                self.region
+            )
+        } else {
+            tr!(
+                "The maker knows this car ({}), but gives no software for its VIN in \
+                 the region {}. If the region is right, pick the model from the list.",
+                model,
+                self.region
+            )
+        };
+        self.set_status(message, true);
     }
 
     async fn choose_vin(&mut self, index: usize) {
