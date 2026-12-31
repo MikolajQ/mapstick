@@ -818,5 +818,5 @@ msgid "Not enough space"
 msgstr "공간 부족"
 
 #: ui/app.slint
-msgid "This is a large drive (over 64 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
+msgid "This is a large drive (over 256 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
 msgstr "용량이 큰 드라이브(64GiB 초과)로, USB 메모리보다는 데이터 디스크일 가능성이 높습니다. 올바른 드라이브인지 확인하세요."

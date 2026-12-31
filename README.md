@@ -162,11 +162,10 @@ server reports is often zero or wrong.
   disks, disk images and external SSDs on PCIe/Thunderbolt are never offered.
   Neither are drives that hold a system or a backup, even when nothing on them
   is in use. APFS drives aren't listed: to use one, erase it to exFAT in Disk
-  Utility first.
-- **Large drive warning.** On every platform, a drive over 64 GiB is marked
+  Utility first. NTFS drives are read-only on macOS, so they aren't listed
+  either: erase them to exFAT in Disk Utility.
+- **Large drive warning.** On every platform, a drive over 256 GiB is marked
   with a ⚠ sign in the list and the format confirmation warns about it.
-- **macOS**: a `.dmg` build exists, but drive detection is not implemented yet:
-  download into a folder and copy it yourself.
 
 ## Installation
 
@@ -258,8 +257,7 @@ falling back to cron or a login autostart entry.
 Download `MapStick-<version>-macos-universal.dmg` from the
 [latest release](https://github.com/MikolajQ/mapstick/releases/latest), open it
 and drag MapStick to Applications. It runs on both Apple Silicon and Intel Macs.
-Drive detection is not available on macOS yet, so download into a folder and
-copy the files to the drive yourself.
+MapStick lists your USB sticks and SD cards, as on the other systems.
 
 The app is not notarized, so Gatekeeper blocks the first launch. After the
 blocked attempt, go to **System Settings → Privacy & Security** and click

@@ -6,13 +6,12 @@
   you choose one and can erase it to exFAT. Internal disks, disk images,
   external SSDs on PCIe/Thunderbolt, APFS volumes and drives that hold a
   system or a backup are not offered.
-- All platforms: drives over 64 GiB are marked "Large drive" with a warning
+- All platforms: drives over 256 GiB are marked "Large drive" with a warning
   sign in the list and in the format confirmation, drives too small for the
   selected map are marked "Not enough space", and drives that need formatting
   are shown but can't be selected until they are formatted.
 - macOS: the release workflow now builds `MapStick-<version>-macos-universal.dmg`
-  (universal arm64 + x86_64, ad-hoc signed, not notarized). Drive detection is
-  not available on macOS yet.
+  (universal arm64 + x86_64, ad-hoc signed, not notarized).
 - VIN search: when the maker knows the car but gives no software for it (this
   happens with every Australian VIN we tried), MapStick now says so and filters
   the list by the model name. Before, it said that the maker doesn't know the

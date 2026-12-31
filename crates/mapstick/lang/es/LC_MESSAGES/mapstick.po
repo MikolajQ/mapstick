@@ -818,5 +818,5 @@ msgid "Not enough space"
 msgstr "Espacio insuficiente"
 
 #: ui/app.slint
-msgid "This is a large drive (over 64 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
-msgstr "Esta es una unidad grande (más de 64 GiB), más probablemente un disco de datos que una memoria USB. Asegúrese de que es la correcta."
+msgid "This is a large drive (over 256 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
+msgstr "Esta es una unidad grande (más de 256 GiB), más probablemente un disco de datos que una memoria USB. Asegúrese de que es la correcta."

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mikołaj
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Backend macOS: wolumeny z `/Volumes` opisane przez `diskutil`.
 //!
 //! macOS montuje każdy nośnik sam, więc wystarczy przejrzeć `/Volumes` i dla
@@ -79,6 +82,9 @@ struct DriveContents {
     holds_system: bool,
     /// Czy jest tu partycja EFI, której nie założył sam macOS.
     has_efi_partition: bool,
+    /// Model napędu (`MediaName` całego dysku). Wolumen sam zwykle go nie
+    /// zna, a użytkownik rozpoznaje pendrive po modelu, nie po nazwie wolumenu.
+    model: String,
 }
 
 /// Odpowiedź `diskutil apfs list -plist`: kontenery z magazynami i wolumenami.
@@ -185,11 +191,12 @@ fn medium_from(info: &VolumeInfo, drive: &DriveContents, space: Space) -> Option
         return None;
     }
 
-    let label = if info.media_name.trim().is_empty() {
-        info.volume_name.clone()
-    } else {
-        info.media_name.clone()
-    };
+    let label = [&drive.model, &info.media_name, &info.volume_name]
+        .into_iter()
+        .map(|name| name.trim())
+        .find(|name| !name.is_empty())
+        .unwrap_or_default()
+        .to_owned();
 
     Some(Medium {
         id: info.device_identifier.clone(),
@@ -377,6 +384,7 @@ fn inspect(
             .collect(),
         holds_system,
         has_efi_partition,
+        model: String::new(),
     })
 }
 
@@ -397,9 +405,12 @@ fn drive_contents(whole_disk: &str) -> Result<DriveContents> {
         whole_disk,
     )?;
 
-    inspect(&disk, &apfs_containers()?, |id| {
+    let mut contents = inspect(&disk, &apfs_containers()?, |id| {
         Ok(query(Path::new(id))?.mount_point)
-    })
+    })?;
+    contents.model = query(Path::new(whole_disk))?.media_name;
+
+    Ok(contents)
 }
 
 fn list_blocking() -> Result<Vec<Medium>> {
@@ -620,6 +631,20 @@ mod tests {
         assert_eq!(m.connection.as_deref(), Some("usb"));
         assert_eq!(m.free_bytes, 10_000);
         assert_eq!(m.total_bytes, 64_000_000_000);
+    }
+
+    #[test]
+    fn the_label_is_the_drive_model_not_the_volume_name() {
+        let drive = DriveContents {
+            model: "SanDisk Ultra".into(),
+            ..Default::default()
+        };
+        let m = medium_from(&info(serde_json::json!({"MediaName": ""})), &drive, space()).unwrap();
+
+        assert_eq!(m.label, "SanDisk Ultra");
+
+        let m = medium(serde_json::json!({"MediaName": ""})).unwrap();
+        assert_eq!(m.label, "MAPSTICK");
     }
 
     #[test]

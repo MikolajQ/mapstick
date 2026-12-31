@@ -71,9 +71,9 @@ const USER_MEDIA_PREFIXES: &[&str] = &[
 /// w podawaniu rozmiarów, a exFAT potrzebuje miejsca na metadane.
 pub const SPACE_MARGIN_PERCENT: u64 = 15;
 
-/// Nośnik większy niż typowy pendrive (64 GiB) to raczej dysk z danymi;
+/// Nośnik większy niż typowy pendrive (256 GiB) to raczej dysk z danymi;
 /// interfejs ostrzega przed jego wymazaniem.
-pub const LARGE_MEDIUM_BYTES: u64 = 64 * 1024 * 1024 * 1024;
+pub const LARGE_MEDIUM_BYTES: u64 = 256 * 1024 * 1024 * 1024;
 
 /// Nośnik, na który wolno pisać.
 #[derive(Debug, Clone)]
@@ -565,12 +565,12 @@ mod tests {
     }
 
     #[test]
-    fn a_drive_of_exactly_64_gib_is_not_large() {
-        assert!(!medium_of(64 * 1024 * 1024 * 1024, "exfat").is_large());
+    fn a_drive_of_exactly_256_gib_is_not_large() {
+        assert!(!medium_of(256 * 1024 * 1024 * 1024, "exfat").is_large());
     }
 
     #[test]
-    fn one_byte_over_64_gib_is_large() {
-        assert!(medium_of(64 * 1024 * 1024 * 1024 + 1, "exfat").is_large());
+    fn one_byte_over_256_gib_is_large() {
+        assert!(medium_of(256 * 1024 * 1024 * 1024 + 1, "exfat").is_large());
     }
 }

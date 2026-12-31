@@ -165,11 +165,10 @@ przez serwer bywa zerowa albo błędna.
   podłączone przez PCIe/Thunderbolt nigdy nie są oferowane, tak samo dyski
   z systemem albo kopią zapasową, nawet gdy nic na nich nie jest używane.
   Dysków w APFS nie ma na liście: taki dysk trzeba najpierw wymazać do exFAT
-  w Narzędziu dyskowym.
-- **Ostrzeżenie o dużym dysku.** Na każdym systemie dysk większy niż 64 GiB jest
+  w Narzędziu dyskowym. Dysków w NTFS też nie ma: macOS czyta je tylko do
+  odczytu, więc wymaż je do exFAT w Narzędziu dyskowym.
+- **Ostrzeżenie o dużym dysku.** Na każdym systemie dysk większy niż 256 GiB jest
   oznaczony znakiem ⚠ na liście, a potwierdzenie formatowania ostrzega o tym.
-- **macOS**: jest wersja `.dmg`, ale wykrywanie nośników nie jest jeszcze
-  zaimplementowane: pobierz do katalogu i skopiuj samodzielnie.
 
 ## Instalacja
 
@@ -262,8 +261,8 @@ z uruchamiania przy logowaniu.
 Pobierz `MapStick-<wersja>-macos-universal.dmg` z
 [najnowszego wydania](https://github.com/MikolajQ/mapstick/releases/latest),
 otwórz go i przeciągnij MapStick do Programów. Działa zarówno na Macach z Apple
-Silicon, jak i z Intelem. Wykrywanie nośników nie jest jeszcze dostępne na
-macOS, więc pobierz do katalogu i skopiuj pliki na pendrive samodzielnie.
+Silicon, jak i z Intelem. MapStick pokazuje pendrive'y i karty SD tak jak na
+pozostałych systemach.
 
 Aplikacja nie jest notaryzowana, więc Gatekeeper zablokuje pierwsze
 uruchomienie. Po zablokowanej próbie wejdź w **Ustawienia systemowe →
