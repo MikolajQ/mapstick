@@ -202,6 +202,9 @@ export component AppWindow inherits Window {
     in property <string> variants-note;
     in property <string> favourites-note;
 
+    /// Treść pola filtra. Program ustawia ją sam po nowej liście i po VIN.
+    in-out property <string> filter-text;
+
     in property <int> selected-index: -1;
     in property <string> detail-name;
     in property <string> detail-id;
@@ -400,6 +403,7 @@ export component AppWindow inherits Window {
                 LineEdit {
                     placeholder-text: @tr("Filter: name, model ID or version…");
                     enabled: root.total-count > 0;
+                    text <=> root.filter-text;
                     edited(text) => { root.filter-changed(text); }
                 }
 

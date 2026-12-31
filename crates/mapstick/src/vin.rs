@@ -16,6 +16,11 @@
 //! pojazdy (`mcode`). Dalej jest więc ta sama droga co przy odnośniku ze
 //! strony: kod → model na liście. Nieznany numer to `status` 4413.
 //!
+//! Trzecia możliwość to auto znane, ale z pustym `swInfo`. Tak serwis
+//! odpowiada na każdy numer z Australii (sprawdzone 31.12.2026 na trzech
+//! markach): podaje model, a oprogramowania nie, choć katalog je ma.
+//! Zostaje wtedy nazwa modelu, którą zawężamy listę — zob. [`list_filter`].
+//!
 //! To nieudokumentowany adres i raz już zmienił się po cichu
 //! (`car/query/vin` → `search/vin`). VIN jest więc skrótem, nigdy jedyną
 //! drogą: każdy model da się też wybrać z listy.
@@ -47,6 +52,17 @@ pub struct Candidate {
     /// Odnośniki „Download” dla tego pojazdu — przy okazji uczą tablicę
     /// odnośników tego, czego jeszcze nie znała.
     pub links: Vec<String>,
+}
+
+/// Co serwis jednej marki wie o numerze.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// Nie ma takiego pojazdu.
+    Unknown,
+    /// Pojazd jest, ale bez oprogramowania do pobrania w tym regionie.
+    NoSoftware { model: String },
+    /// Co najmniej jeden pojazd z oprogramowaniem.
+    Found(Vec<Candidate>),
 }
 
 /// Sprowadza wpisany numer do postaci, którą przyjmuje serwis, albo mówi, że
@@ -157,16 +173,11 @@ struct Software {
     links: Vec<String>,
 }
 
-/// Pyta serwis jednej marki. `Ok(None)` — serwis nie zna tego numeru.
+/// Pyta serwis jednej marki.
 ///
 /// `brand` w postaci z pliku ulubionych (`hyundai`), `code` w postaci serwisu
 /// (`HM`).
-pub async fn search(
-    brand: &str,
-    code: &str,
-    region: &str,
-    vin: &str,
-) -> Result<Option<Vec<Candidate>>> {
+pub async fn search(brand: &str, code: &str, region: &str, vin: &str) -> Result<Answer> {
     let client = reqwest::Client::builder()
         .user_agent("MapStick")
         .connect_timeout(Duration::from_secs(10))
@@ -193,25 +204,26 @@ pub async fn search(
         .await
         .with_context(|| tr!("Unexpected response from {}", url))?;
 
-    let candidates = parse(brand, region, &text)?;
+    let answer = parse(brand, region, &text)?;
     tracing::info!(
         "VIN in {brand}/{region}: {}",
-        match &candidates {
-            Some(c) => format!("{} candidates", c.len()),
-            None => "unknown".to_owned(),
+        match &answer {
+            Answer::Found(c) => format!("{} candidates", c.len()),
+            Answer::NoSoftware { model } => format!("known as {model:?}, no software"),
+            Answer::Unknown => "unknown".to_owned(),
         }
     );
 
-    Ok(candidates)
+    Ok(answer)
 }
 
-fn parse(brand: &str, region: &str, text: &str) -> Result<Option<Vec<Candidate>>> {
+fn parse(brand: &str, region: &str, text: &str) -> Result<Answer> {
     let response: Response = serde_json::from_str(text)
         .with_context(|| tr!("Unexpected response from the maker’s VIN search"))?;
 
     match response.status {
         200 => {}
-        NOT_FOUND => return Ok(None),
+        NOT_FOUND => return Ok(Answer::Unknown),
         // Komunikat serwisu przychodzi po koreańsku niezależnie od języka
         // zapytania — pokazujemy kod, a treść zostaje w dzienniku.
         status => {
@@ -224,9 +236,14 @@ fn parse(brand: &str, region: &str, text: &str) -> Result<Option<Vec<Candidate>>
     }
 
     let mut candidates: Vec<Candidate> = Vec::new();
+    let mut known: Option<String> = None;
 
     for vehicle in response.data.unwrap_or_default() {
-        let model = vehicle.model.unwrap_or_default();
+        let model = vehicle.model.unwrap_or_default().trim().to_owned();
+
+        if known.is_none() && !model.is_empty() {
+            known = Some(model.clone());
+        }
 
         for software in vehicle.software {
             if software.downloadable.as_deref() != Some("Y") {
@@ -263,7 +280,78 @@ fn parse(brand: &str, region: &str, text: &str) -> Result<Option<Vec<Candidate>>
         }
     }
 
-    Ok(Some(candidates))
+    Ok(match known {
+        _ if !candidates.is_empty() => Answer::Found(candidates),
+        Some(model) => Answer::NoSoftware { model },
+        None => Answer::Unknown,
+    })
+}
+
+/// Słowa, które same nie wskazują modelu. Bez tej listy auto, którego nie ma
+/// w katalogu, zawężałoby listę do wszystkich hybryd zamiast do niczego.
+const NOT_A_MODEL: &[&str] = &[
+    "all",
+    "china",
+    "diesel",
+    "electric",
+    "electrified",
+    "ev",
+    "gen",
+    "grand",
+    "gt",
+    "hev",
+    "hybrid",
+    "ice",
+    "line",
+    "new",
+    "phev",
+    "plug",
+    "plug-in",
+    "the",
+];
+
+/// Zamienia nazwę modelu z serwisu VIN na filtr listy.
+///
+/// Serwis i katalog nazywają te same auta różnie („tucson(nx4) hev/phev”
+/// i „2024-26 Tucson Hybrid”, „grand carnival” i „2025-27 Carnival”), więc
+/// bierzemy najdłuższy ciąg słów, który występuje w którejś nazwie z katalogu.
+/// `None`, gdy żaden nie pasuje: lepsza cała lista niż przypadkowe modele.
+pub fn list_filter(model: &str, names: &[&str]) -> Option<String> {
+    fn words(text: &str) -> Vec<String> {
+        text.to_lowercase()
+            .split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '/' | ','))
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    let model = words(model);
+    let names: Vec<(String, Vec<String>)> =
+        names.iter().map(|n| (n.to_lowercase(), words(n))).collect();
+
+    let mut runs: Vec<&[String]> = (1..=model.len())
+        .flat_map(|length| model.windows(length))
+        .filter(|run| {
+            run.iter().any(|w| {
+                w.chars().count() > 1
+                    && w.chars().any(char::is_alphabetic)
+                    && !NOT_A_MODEL.contains(&w.as_str())
+            })
+        })
+        .collect();
+    runs.sort_by_key(|run| std::cmp::Reverse((run.len(), run.concat().len())));
+
+    runs.into_iter().find_map(|run| {
+        let filter = run.join(" ");
+        // Słowa — żeby „rio” nie trafiło w środek innej nazwy; cały napis —
+        // bo tak szuka filtr listy i nie może wyjść z tego lista pusta.
+        names
+            .iter()
+            .any(|(name, words)| {
+                name.contains(&filter) && words.windows(run.len()).any(|w| w == run)
+            })
+            .then_some(filter)
+    })
 }
 
 #[cfg(test)]
@@ -287,7 +375,9 @@ mod tests {
 
     #[test]
     fn candidates_come_from_downloadable_software() {
-        let found = parse("kia", "EU", TWO_CANDIDATES).unwrap().unwrap();
+        let Answer::Found(found) = parse("kia", "EU", TWO_CANDIDATES).unwrap() else {
+            panic!("dwa pojazdy z oprogramowaniem");
+        };
 
         assert_eq!(found.len(), 2, "pozycja z downYn=N odpada");
         assert_eq!(found[0].target.mcode, "101555");
@@ -303,7 +393,94 @@ mod tests {
     fn an_unknown_vin_is_not_an_error() {
         let text = r#"{"status":4413,"message":"입력하신 정보에 맞는 차량을 찾을 수 없습니다."}"#;
 
-        assert_eq!(parse("hyundai", "EU", text).unwrap(), None);
+        assert_eq!(parse("hyundai", "EU", text).unwrap(), Answer::Unknown);
+    }
+
+    /// Kształt prawdziwej odpowiedzi dla Australii (Ioniq 6, grudzień 2026)
+    /// z numerem zastąpionym zerami.
+    #[test]
+    fn a_known_car_without_software_is_not_an_unknown_vin() {
+        let text = r#"{"status":200,"valid":"N","message":"success","data":[
+            {"genNm":"ioniq 6","vehlNm":"IONIQ 6","genCarNo":null,
+             "vin":"KMH00000000000000","carYear":"23","swInfo":[],"prodYear":"24"}]}"#;
+
+        assert_eq!(
+            parse("hyundai", "AU", text).unwrap(),
+            Answer::NoSoftware {
+                model: "ioniq 6".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn software_that_cannot_be_downloaded_does_not_count() {
+        let text = r#"{"status":200,"data":[{"genNm":"Kona","swInfo":[
+            {"downYn":"N","mcd":1,"swVer":["X"]}]}]}"#;
+
+        assert_eq!(
+            parse("hyundai", "EU", text).unwrap(),
+            Answer::NoSoftware {
+                model: "Kona".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn an_answer_without_any_car_is_an_unknown_vin() {
+        for text in [
+            r#"{"status":200,"data":[]}"#,
+            r#"{"status":200,"data":null}"#,
+        ] {
+            assert_eq!(parse("kia", "AU", text).unwrap(), Answer::Unknown);
+        }
+    }
+
+    /// Nazwy po lewej przyszły z serwisu VIN, lista — z katalogu Australii.
+    #[test]
+    fn the_model_name_narrows_the_list() {
+        let names = [
+            "2024-27 IONIQ 5 N",
+            "2021-23 IONIQ 5",
+            "2023 IONIQ 6",
+            "2024 Kona Hybrid",
+            "2020-23 Kona Electric",
+            "2024-27 Kona",
+            "2024-26 Tucson Hybrid",
+            "2025-27 Carnival HEV",
+            "2025 EV5",
+            "2026 Tasman",
+            "2024-27 GV80",
+        ];
+
+        for (model, filter) in [
+            ("ioniq 6", "ioniq 6"),
+            ("ioniq 5n", "ioniq"),
+            ("kona hybrid", "kona hybrid"),
+            ("tucson(nx4) hev/phev", "tucson"),
+            ("ev5(ov1) china", "ev5"),
+            ("grand carnival", "carnival"),
+            ("tasman(tk1) ice", "tasman"),
+            ("gv80", "gv80"),
+        ] {
+            assert_eq!(
+                list_filter(model, &names).as_deref(),
+                Some(filter),
+                "{model}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_model_missing_from_the_list_does_not_narrow_it() {
+        let names = [
+            "2024 Kona Hybrid",
+            "2020-23 Kona Electric",
+            "2025-26 EV6 GT",
+        ];
+
+        for model in ["casper electric", "stargazer hybrid", "2024", ""] {
+            assert_eq!(list_filter(model, &names), None, "{model}");
+        }
     }
 
     #[test]
