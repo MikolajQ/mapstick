@@ -819,4 +819,4 @@ msgstr "Espace insuffisant"
 
 #: ui/app.slint
 msgid "This is a large drive (over 256 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
-msgstr "Il s’agit d’un grand disque (plus de 64 Gio), plus probablement un disque de données qu’une clé USB. Assurez-vous que c’est le bon."
+msgstr "Il s’agit d’un grand disque (plus de 256 Gio), plus probablement un disque de données qu’une clé USB. Assurez-vous que c’est le bon."
