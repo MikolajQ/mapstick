@@ -436,7 +436,7 @@ struct Worker {
     running: Option<Footprint>,
     download: Option<JoinHandle<()>>,
     media: Vec<Medium>,
-    pending_format: Option<usize>,
+    pending_format: Option<Medium>,
     /// Gdy prawda, archiwa lądują na nośniku razem z wynikiem.
     direct_to_medium: bool,
     store: Store,
@@ -1357,16 +1357,16 @@ impl Worker {
 
         // Nośnik wskazany wcześniej kliknięciem, o ile wciąż jest podłączony.
         if let Some(chosen) = &self.chosen_medium
-            && self
-                .media
-                .iter()
-                .any(|m| m.mount_point.as_deref() == Some(chosen.as_path()))
+            && self.media.iter().any(|m| {
+                m.mount_point.as_deref() == Some(chosen.as_path()) && !m.blocks_selection()
+            })
         {
             return Some(chosen.clone());
         }
 
         match self.media.as_slice() {
-            [only] => only.mount_point.clone(),
+            // Na nośnik, którego nie wolno wybrać, nie proponujemy też kopiowania.
+            [only] if !only.blocks_selection() => only.mount_point.clone(),
             _ => None,
         }
     }
@@ -1801,6 +1801,10 @@ impl Worker {
                     installed_model: installed_model.into(),
                     installed_version: installed_version.into(),
                     stale: stale.into(),
+                    large: m.is_large(),
+                    // Komplet bieżącej wersji już tu leży: miejsca nie trzeba.
+                    low_space: !same_version && m.lacks_space_for(needed),
+                    disabled: m.blocks_selection(),
                 }
             })
             .collect();
@@ -1917,17 +1921,28 @@ impl Worker {
             return;
         };
 
+        // Interfejs też blokuje wybór takiego nośnika, ale tędy przechodzi
+        // również automatyczny wybór jedynego nośnika (`adopt_single_medium`).
+        if medium.blocks_selection() {
+            return;
+        }
+
         let (mount, index) = match medium.mount_point.clone() {
             Some(mount) => (mount, index),
             None => match self.mount_medium(&medium).await {
                 // Po montowaniu lista jest odczytana na nowo — numer wiersza
                 // bierzemy z niej, a nie sprzed montowania.
                 Some(mount) => {
-                    let index = self
-                        .media
-                        .iter()
-                        .position(|m| m.id == medium.id)
-                        .unwrap_or(index);
+                    let Some(index) = self.media.iter().position(|m| m.id == medium.id) else {
+                        // Nośnik zniknął w trakcie montowania — nie wybieramy
+                        // go (bezpieczniej odmówić niż wybrać nieistniejący).
+                        return;
+                    };
+                    // Dopiero zamontowany ujawnia system plików — taki, który
+                    // się nie nadaje, nie jest wybierany.
+                    if self.media[index].blocks_selection() {
+                        return;
+                    }
                     (mount, index)
                 }
                 None => return,
@@ -1988,7 +2003,7 @@ impl Worker {
     }
 
     fn request_format(&mut self, index: usize) {
-        let Some(medium) = self.media.get(index) else {
+        let Some(medium) = self.media.get(index).cloned() else {
             return;
         };
 
@@ -1996,7 +2011,7 @@ impl Worker {
         // ten nośnik: nazwę napędu, pojemność i ścieżkę urządzenia.
         let target = format!(
             "{}\n{}  ·  {}{}",
-            medium_label(medium),
+            medium_label(&medium),
             medium.id,
             format_size(medium.total_bytes),
             medium
@@ -2006,18 +2021,19 @@ impl Worker {
                 .unwrap_or_default(),
         );
 
-        self.pending_format = Some(index);
+        // Zapamiętujemy sam nośnik, nie indeks: lista może się zmienić
+        // (odświeżenie, sortowanie), gdy okno potwierdzenia jest otwarte.
+        let large = medium.is_large();
+        self.pending_format = Some(medium);
         self.with_ui(move |ui| {
             ui.set_format_target(target.into());
+            ui.set_format_large(large);
             ui.set_format_dialog(true);
         });
     }
 
     async fn confirm_format(&mut self) {
-        let Some(index) = self.pending_format.take() else {
-            return;
-        };
-        let Some(medium) = self.media.get(index).cloned() else {
+        let Some(medium) = self.pending_format.take() else {
             return;
         };
 

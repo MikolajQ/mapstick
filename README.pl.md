@@ -116,7 +116,7 @@ przez serwer bywa zerowa albo błędna.
   potwierdzeniu, które pokazuje nazwę, model i pojemność nośnika. Tuż przed
   formatowaniem sprawdzenie bezpieczeństwa powtarza się na świeżych danych.
   Na Linuksie przez udisks i polkit, na Windows przez okno UAC — bez roota
-  i bez konsoli administratora.
+  i bez konsoli administratora, na macOS przez `diskutil eraseVolume`.
 - **Stare mapy znikają dopiero po sukcesie.** Pliki poprzedniego wydania,
   których nowe już nie używa, są usuwane dopiero, gdy nowe pobranie jest
   kompletne — nieudane pobranie nigdy nie zostawi pendrive'a bez działającej
@@ -159,8 +159,16 @@ przez serwer bywa zerowa albo błędna.
 - **Linux** (udisks2 + polkit) i **Windows 10/11**. Bez działającego
   sterownika grafiki (niektóre maszyny wirtualne, Pulpit zdalny, Linux na
   Chromebooku) MapStick sam przełącza się na renderowanie programowe.
-- **macOS**: jest wersja `.dmg`, ale wykrywanie nośników nie jest jeszcze
-  zaimplementowane: pobierz do katalogu i skopiuj samodzielnie.
+- **macOS**, jako obraz `.dmg`. Wyświetla woluminy USB i kart SD
+  zamontowane w `/Volumes`, pozwala wybrać jeden i sformatować go do exFAT
+  (kasując dane). Dyski wewnętrzne, obrazy dysków i zewnętrzne dyski SSD
+  podłączone przez PCIe/Thunderbolt nigdy nie są oferowane, tak samo dyski
+  z systemem albo kopią zapasową, nawet gdy nic na nich nie jest używane.
+  Dysków w APFS nie ma na liście: taki dysk trzeba najpierw wymazać do exFAT
+  w Narzędziu dyskowym. Dysków w NTFS też nie ma: macOS czyta je tylko do
+  odczytu, więc wymaż je do exFAT w Narzędziu dyskowym.
+- **Ostrzeżenie o dużym dysku.** Na każdym systemie dysk większy niż 256 GiB jest
+  oznaczony znakiem ⚠ na liście, a potwierdzenie formatowania ostrzega o tym.
 
 ## Instalacja
 
@@ -253,8 +261,8 @@ z uruchamiania przy logowaniu.
 Pobierz `MapStick-<wersja>-macos-universal.dmg` z
 [najnowszego wydania](https://github.com/MikolajQ/mapstick/releases/latest),
 otwórz go i przeciągnij MapStick do Programów. Działa zarówno na Macach z Apple
-Silicon, jak i z Intelem. Wykrywanie nośników nie jest jeszcze dostępne na
-macOS, więc pobierz do katalogu i skopiuj pliki na pendrive samodzielnie.
+Silicon, jak i z Intelem. MapStick pokazuje pendrive'y i karty SD tak jak na
+pozostałych systemach.
 
 Aplikacja nie jest notaryzowana, więc Gatekeeper zablokuje pierwsze
 uruchomienie. Po zablokowanej próbie wejdź w **Ustawienia systemowe →

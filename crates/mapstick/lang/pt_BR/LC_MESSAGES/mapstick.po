@@ -808,3 +808,15 @@ msgstr "{} · {}{}"
 #: rust
 msgid "If the system was updated recently, restart the computer — the running kernel can no longer load its file system drivers."
 msgstr "Se o sistema foi atualizado recentemente, reinicie o computador — o kernel em execução não consegue mais carregar os drivers de sistemas de arquivos."
+
+#: ui/app.slint
+msgid "Large drive"
+msgstr "Unidade grande"
+
+#: ui/app.slint
+msgid "Not enough space"
+msgstr "Espaço insuficiente"
+
+#: ui/app.slint
+msgid "This is a large drive (over 256 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
+msgstr "Esta é uma unidade grande (mais de 256 GiB), mais provavelmente um disco de dados do que um pen drive. Confirme se é a unidade certa."

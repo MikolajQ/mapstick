@@ -4,7 +4,8 @@ name: Cross-platform build
 # i macOS. Nie testuje prawdziwego wykrywania czy formatowania nośników —
 # runnery nie mają interesujących dysków wymiennych, a formatowanie cudzego
 # dysku w CI nie ma sensu i byłoby niebezpieczne, gdyby test trafił nie tam,
-# gdzie trzeba. macOS jest tu tylko kompilowany: obsługi nośników tam nie ma.
+# gdzie trzeba. Na macOS testy sprawdzają reguły na przykładowych odpowiedziach
+# `diskutil`, bez prawdziwego nośnika.
 
 on:
   workflow_dispatch:

@@ -113,7 +113,8 @@ server reports is often zero or wrong.
 - **exFAT formatting**, only when you ask for it and only after a confirmation
   that names the drive, its model and its size. The safety check runs again on
   fresh data right before formatting. On Linux this goes through udisks and
-  polkit, on Windows through the UAC prompt — no root, no admin shell.
+  polkit, on Windows through the UAC prompt — no root, no admin shell. On
+  macOS it goes through `diskutil eraseVolume`.
 - **Old maps are removed after success.** Files of the previous release that
   the new one no longer uses are deleted only once the new download is
   complete, so a failed download never leaves the drive without a working
@@ -156,8 +157,15 @@ server reports is often zero or wrong.
 - **Linux** (udisks2 + polkit) and **Windows 10/11**. Without a working
   graphics driver (some virtual machines, Remote Desktop, Linux on a
   Chromebook) MapStick switches to a software renderer by itself.
-- **macOS**: a `.dmg` build exists, but drive detection is not implemented yet:
-  download into a folder and copy it yourself.
+- **macOS**, as a `.dmg` image. It lists the USB and SD card volumes mounted
+  under `/Volumes`, lets you pick one and can erase it to exFAT. Internal
+  disks, disk images and external SSDs on PCIe/Thunderbolt are never offered.
+  Neither are drives that hold a system or a backup, even when nothing on them
+  is in use. APFS drives aren't listed: to use one, erase it to exFAT in Disk
+  Utility first. NTFS drives are read-only on macOS, so they aren't listed
+  either: erase them to exFAT in Disk Utility.
+- **Large drive warning.** On every platform, a drive over 256 GiB is marked
+  with a ⚠ sign in the list and the format confirmation warns about it.
 
 ## Installation
 
@@ -249,8 +257,7 @@ falling back to cron or a login autostart entry.
 Download `MapStick-<version>-macos-universal.dmg` from the
 [latest release](https://github.com/MikolajQ/mapstick/releases/latest), open it
 and drag MapStick to Applications. It runs on both Apple Silicon and Intel Macs.
-Drive detection is not available on macOS yet, so download into a folder and
-copy the files to the drive yourself.
+MapStick lists your USB sticks and SD cards, as on the other systems.
 
 The app is not notarized, so Gatekeeper blocks the first launch. After the
 blocked attempt, go to **System Settings → Privacy & Security** and click
