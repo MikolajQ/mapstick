@@ -207,6 +207,7 @@ fn medium_from(info: &VolumeInfo, drive: &DriveContents, space: Space) -> Option
         total_bytes: info.total_size,
         free_bytes: space.free,
         connection: facts.connection,
+        shared_folder: false,
     })
 }
 

@@ -1729,13 +1729,13 @@ impl Worker {
 
                 let (status, usable) = match () {
                     _ if m.mount_point.is_none() => (tr!("not mounted"), false),
-                    _ if !m.is_exfat() => (tr!("needs exFAT"), false),
+                    _ if m.blocks_selection() => (tr!("needs exFAT"), false),
                     // Ta sama wersja: nudl pominie wszystkie pliki, więc
                     // pobieranie skończy się natychmiast i niczego nie zmieni.
                     _ if same_version => {
                         (tr!("the medium already holds the current version"), true)
                     }
-                    _ if needed > 0 && !m.fits(needed) => (tr!("not enough space"), false),
+                    _ if m.lacks_space_for(needed) => (tr!("not enough space"), false),
                     // Prawie wszystkie pliki mają stałe ścieżki, więc nowe
                     // wydanie nadpisze je w miejscu; osierocone zostaje głównie
                     // archiwum map, bo jego nazwa niesie numer bazy. Auto go nie
@@ -1744,6 +1744,12 @@ impl Worker {
                     _ if other_version => (
                         tr!("another version is on the medium; it will be removed once \
                              the current one is downloaded"),
+                        true,
+                    ),
+                    // Katalog od ChromeOS: systemu plików nie widać, a auto
+                    // innego niż exFAT nie przeczyta.
+                    _ if m.shared_folder => (
+                        tr!("ready, as long as it is exFAT (MapStick can't check that here)"),
                         true,
                     ),
                     _ => (tr!("ready"), true),
@@ -1761,10 +1767,11 @@ impl Worker {
                     .map(|s| format_size(s.bytes))
                     .unwrap_or_default();
 
-                let filesystem = m
-                    .filesystem
-                    .as_deref()
-                    .unwrap_or(i18n::tr("no file system"));
+                let filesystem = match m.filesystem.as_deref() {
+                    Some(filesystem) => filesystem,
+                    None if m.shared_folder => "ChromeOS",
+                    None => i18n::tr("no file system"),
+                };
                 let connection = m
                     .connection
                     .as_deref()
@@ -1773,7 +1780,10 @@ impl Worker {
 
                 // Wolne miejsce zna tylko zamontowany system plików — przy
                 // niezamontowanym „wolne 0 B” wyglądałoby na pełny nośnik.
-                let details = if m.mount_point.is_some() {
+                let details = if m.shared_folder && m.total_bytes == 0 {
+                    // ChromeOS nie podał pojemności; „0 B z 0 B” by myliło.
+                    filesystem.to_owned()
+                } else if m.mount_point.is_some() {
                     tr!(
                         "{} · free {} of {}{}",
                         filesystem,
@@ -1805,6 +1815,7 @@ impl Worker {
                     // Komplet bieżącej wersji już tu leży: miejsca nie trzeba.
                     low_space: !same_version && m.lacks_space_for(needed),
                     disabled: m.blocks_selection(),
+                    can_format: !m.shared_folder,
                 }
             })
             .collect();
@@ -1980,6 +1991,20 @@ impl Worker {
                 self.set_status(tr!("{} mounted at {}.", label, point.display()), false);
                 Some(point)
             }
+            // Kontener Linuksa nie montuje urządzeń, które dał mu ChromeOS.
+            // Powód od udisks2 („Not authorized…”) niczego tu nie podpowiada,
+            // więc zostaje w dzienniku, a w oknie jest droga, która działa.
+            Err(e) if mapstick_media::is_chromeos() => {
+                tracing::warn!("Mounting {} failed: {}", medium.id, describe(&e));
+                self.set_status(
+                    tr!(
+                        "Could not mount {}. On a Chromebook, don't connect the USB stick to Linux: right-click it in the Files app, choose “Share with Linux” and press “Refresh” here.",
+                        label
+                    ),
+                    true,
+                );
+                None
+            }
             Err(e) => {
                 let reason = describe(&e);
 
@@ -2006,6 +2031,11 @@ impl Worker {
         let Some(medium) = self.media.get(index).cloned() else {
             return;
         };
+
+        // Interfejs nie daje tu przycisku; to druga zapora.
+        if medium.shared_folder {
+            return;
+        }
 
         // Potwierdzenie pokazuje to, po czym człowiek rozpozna, że wskazał nie
         // ten nośnik: nazwę napędu, pojemność i ścieżkę urządzenia.
@@ -2052,6 +2082,16 @@ impl Worker {
                 self.forget_formatted(&medium);
                 self.set_status(tr!("{} formatted as exFAT.", medium.id), false);
                 self.refresh_media().await;
+            }
+            Err(e) if mapstick_media::is_chromeos() => {
+                tracing::warn!("Formatting {} failed: {}", medium.id, describe(&e));
+                self.set_status(
+                    tr!(
+                        "Could not format {}. On a Chromebook, format the USB stick as exFAT in the Files app, then right-click it there, choose “Share with Linux” and press “Refresh” here.",
+                        medium_label(&medium)
+                    ),
+                    true,
+                );
             }
             Err(e) => self.set_status(tr!("Formatting failed: {}", describe(&e)), true),
         }
@@ -2403,7 +2443,9 @@ impl Worker {
 
         // Katalog przejściowy leży na nośniku, więc potrzeba tyle, ile waży
         // źródło — nie dwa razy tyle.
+        // Zerowa pojemność znaczy „nieznana” (udostępniony katalog w ChromeOS).
         if let Ok(space) = mapstick_media::space_for(&target)
+            && space.total > 0
             && space.free < mapstick_media::with_margin(total)
         {
             return Err(anyhow!(tr!(
@@ -3276,6 +3318,7 @@ fn main() -> Result<()> {
     }
 
     let ui = AppWindow::new()?;
+    ui.set_chromeos(mapstick_media::is_chromeos());
 
     #[cfg(target_os = "linux")]
     software_gl::avoid(&ui);

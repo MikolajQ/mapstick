@@ -820,3 +820,19 @@ msgstr "공간 부족"
 #: ui/app.slint
 msgid "This is a large drive (over 256 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
 msgstr "용량이 큰 드라이브(256GiB 초과)로, USB 메모리보다는 데이터 디스크일 가능성이 높습니다. 올바른 드라이브인지 확인하세요."
+
+#: rust
+msgid "ready, as long as it is exFAT (MapStick can't check that here)"
+msgstr "준비됨(exFAT인 경우에만. 여기서는 MapStick이 확인할 수 없음)"
+
+#: rust
+msgid "Could not mount {}. On a Chromebook, don't connect the USB stick to Linux: right-click it in the Files app, choose “Share with Linux” and press “Refresh” here."
+msgstr "{}을(를) 마운트할 수 없습니다. Chromebook에서는 USB 메모리를 Linux에 연결하지 마세요. 파일 앱에서 USB 메모리를 마우스 오른쪽 버튼으로 클릭하고 “Linux로 공유”를 선택한 다음 여기서 “새로고침”을 누르세요."
+
+#: rust
+msgid "Could not format {}. On a Chromebook, format the USB stick as exFAT in the Files app, then right-click it there, choose “Share with Linux” and press “Refresh” here."
+msgstr "{}을(를) 포맷할 수 없습니다. Chromebook에서는 파일 앱에서 USB 메모리를 exFAT으로 포맷한 다음 마우스 오른쪽 버튼으로 클릭하고 “Linux로 공유”를 선택한 후 여기서 “새로고침”을 누르세요."
+
+#: ui/app.slint
+msgid "In the Files app on your Chromebook, right-click the USB stick and choose\n“Share with Linux”, then press “Refresh”. Don't connect it to Linux as a USB device."
+msgstr "Chromebook의 파일 앱에서 USB 메모리를 마우스 오른쪽 버튼으로 클릭하고\n“Linux로 공유”를 선택한 다음 “새로고침”을 누르세요. USB 기기로 Linux에 연결하지 마세요."

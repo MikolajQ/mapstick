@@ -92,6 +92,9 @@ pub struct Medium {
     pub free_bytes: u64,
     /// Magistrala, np. `usb`. Wyłącznie do pokazania użytkownikowi.
     pub connection: Option<String>,
+    /// Nośnik zamontował ChromeOS, a my widzimy tylko udostępniony katalog.
+    /// Systemu plików nie da się wtedy poznać, a formatować nie ma czego.
+    pub shared_folder: bool,
 }
 
 impl Medium {
@@ -116,13 +119,16 @@ impl Medium {
     /// Czy na nośniku zabraknie miejsca na `needed` bajtów wraz z zapasem.
     /// Zamontowany exFAT liczy się po wolnym miejscu; inny system plików
     /// trzeba najpierw sformatować, co zwalnia wszystko, więc liczy się
-    /// pojemność całkowita. Przy `needed == 0` zawsze `false`, tak samo przy
-    /// nieznanej pojemności (Windows podaje 0 dla niesformatowanego nośnika).
+    /// pojemność całkowita. Udostępnionego katalogu nie sformatujemy, więc on
+    /// też liczy się po wolnym miejscu. Przy `needed == 0` zawsze `false`, tak
+    /// samo przy nieznanej pojemności (Windows podaje 0 dla niesformatowanego
+    /// nośnika).
     pub fn lacks_space_for(&self, needed: u64) -> bool {
         if needed == 0 || self.total_bytes == 0 {
             return false;
         }
-        let capacity = if self.is_exfat() && self.mount_point.is_some() {
+        let usable_as_is = self.is_exfat() || self.shared_folder;
+        let capacity = if usable_as_is && self.mount_point.is_some() {
             self.free_bytes
         } else {
             self.total_bytes
@@ -132,12 +138,13 @@ impl Medium {
 
     /// Czy wiersza nie wolno wybrać: nośnik jest zamontowany, ale nie jest
     /// exFAT-em. Niezamontowany można wybrać — wybór go zamontuje, a dopiero
-    /// wtedy widać, co to za system.
+    /// wtedy widać, co to za system. Udostępniony katalog też można: jego
+    /// systemu plików nie znamy, więc nie mamy podstaw, żeby odmówić.
     ///
     /// Brak miejsca nie blokuje: na pełnym nośniku mogą leżeć właśnie te mapy
     /// albo ich przerwane pobieranie, które trzeba móc dokończyć.
     pub fn blocks_selection(&self) -> bool {
-        self.mount_point.is_some() && !self.is_exfat()
+        self.mount_point.is_some() && !self.is_exfat() && !self.shared_folder
     }
 }
 
@@ -290,6 +297,12 @@ pub async fn list_media() -> Result<Vec<Medium>> {
 /// bezpieczeństwa na świeżo odczytanym stanie systemu. Zgoda użytkownika to
 /// jednak sprawa warstwy wyżej — ta funkcja niczego nie pyta.
 pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
+    // Identyfikatorem jest tu ścieżka katalogu, nie urządzenie. Backend
+    // wziąłby z niej ostatni człon — katalog nazwany `sda1` wskazałby dysk.
+    if medium.shared_folder {
+        return Err(Error::Unsupported);
+    }
+
     #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
     {
         backend::format_exfat(medium, label).await
@@ -315,6 +328,19 @@ pub async fn mount(medium: &Medium) -> Result<PathBuf> {
             .mount_point
             .clone()
             .ok_or_else(|| Error::NotMounted(medium.id.clone()))
+    }
+}
+
+/// Czy działamy w Linuksie na Chromebooku. Nośniki montuje tam ChromeOS,
+/// a Linux dostaje je dopiero, gdy użytkownik udostępni je w aplikacji Pliki.
+pub fn is_chromeos() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        backend::is_chromeos()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
     }
 }
 
@@ -537,7 +563,15 @@ mod tests {
             total_bytes,
             free_bytes: 0,
             connection: None,
+            shared_folder: false,
         }
+    }
+
+    fn shared_medium(total: u64, free: u64) -> Medium {
+        let mut m = space_medium("", true, total, free);
+        m.filesystem = None;
+        m.shared_folder = true;
+        m
     }
 
     fn space_medium(filesystem: &str, mounted: bool, total: u64, free: u64) -> Medium {
@@ -576,6 +610,33 @@ mod tests {
         assert!(!space_medium("exfat", true, 1000, 0).blocks_selection());
         assert!(space_medium("msdos", true, 1000, 900).blocks_selection());
         assert!(!space_medium("msdos", false, 1000, 0).blocks_selection());
+    }
+
+    /// ChromeOS nie mówi, co to za system plików, więc nie odmawiamy.
+    #[test]
+    fn a_shared_folder_can_be_selected() {
+        assert!(!shared_medium(1000, 900).blocks_selection());
+    }
+
+    #[test]
+    fn a_shared_folder_is_judged_by_free_space() {
+        assert!(shared_medium(1000, 100).lacks_space_for(100));
+        assert!(!shared_medium(1000, 900).lacks_space_for(100));
+        // Pojemność nieznana: nie twierdzimy, że brakuje miejsca.
+        assert!(!shared_medium(0, 0).lacks_space_for(100));
+    }
+
+    /// Katalog może się nazywać jak urządzenie; formatowanie nie może wtedy
+    /// trafić w prawdziwy dysk o tej nazwie.
+    #[tokio::test]
+    async fn a_shared_folder_is_never_formatted() {
+        let mut m = shared_medium(1000, 900);
+        m.id = "/mnt/chromeos/shared/removable/sda1".into();
+
+        assert!(matches!(
+            format_exfat(&m, "MAPSTICK").await,
+            Err(Error::Unsupported)
+        ));
     }
 
     #[test]

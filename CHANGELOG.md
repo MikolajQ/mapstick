@@ -22,6 +22,11 @@
   machines) the window was so slow that lists didn't open and the filter field
   took no text. MapStick now notices this and switches to a software renderer
   by itself.
+- Linux on a Chromebook: USB sticks shared with Linux in the Files app are now
+  in the list. ChromeOS hands them over as folders, so MapStick can't format
+  them or check that they are exFAT. When a stick is connected to Linux as a USB
+  device instead, MapStick explains how to share it. Before, it only said "Not
+  authorized to perform operation".
 
 ## 0.1.3
 

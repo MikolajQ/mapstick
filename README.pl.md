@@ -159,6 +159,11 @@ przez serwer bywa zerowa albo błędna.
 - **Linux** (udisks2 + polkit) i **Windows 10/11**. Bez działającego
   sterownika grafiki (niektóre maszyny wirtualne, Pulpit zdalny, Linux na
   Chromebooku) MapStick sam przełącza się na renderowanie programowe.
+- **Chromebook** (środowisko programistyczne Linux). Linux nie może tam montować
+  ani formatować pendrive'ów, robi to ChromeOS. Sformatuj pendrive do exFAT
+  w aplikacji Pliki, kliknij go prawym przyciskiem, wybierz **Udostępnij
+  Linuksowi** i naciśnij **Odśwież** w MapSticku. Nie podłączaj pendrive'a do
+  Linuksa jako urządzenia USB.
 - **macOS**, jako obraz `.dmg`. Wyświetla woluminy USB i kart SD
   zamontowane w `/Volumes`, pozwala wybrać jeden i sformatować go do exFAT
   (kasując dane). Dyski wewnętrzne, obrazy dysków i zewnętrzne dyski SSD

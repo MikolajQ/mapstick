@@ -24,6 +24,12 @@ const FILESYSTEM: &str = "org.freedesktop.UDisks2.Filesystem";
 const DRIVE: &str = "org.freedesktop.UDisks2.Drive";
 const PARTITION: &str = "org.freedesktop.UDisks2.Partition";
 
+/// Tu ChromeOS pokazuje Linuksowi to, co użytkownik mu udostępnił.
+const CHROMEOS_ROOT: &str = "/mnt/chromeos";
+/// Katalogi z udostępnionymi nośnikami, po jednym podkatalogu na nośnik.
+/// Pierwszą ścieżkę podali użytkownicy Chromebooków, drugą podają poradniki.
+const CHROMEOS_REMOVABLE: [&str; 2] = ["shared/removable", "removable"];
+
 type Props = HashMap<String, OwnedValue>;
 
 #[zbus::proxy(
@@ -125,7 +131,77 @@ pub fn space_for(path: &Path) -> Result<Space> {
     })
 }
 
+pub fn is_chromeos() -> bool {
+    Path::new(CHROMEOS_ROOT).is_dir()
+}
+
+/// Nośniki udostępnione Linuksowi przez ChromeOS.
+///
+/// udisks2 ich nie widzi: z tej strony to zwykłe katalogi, nie urządzenia.
+/// Bezpieczeństwo nie wymaga tu sprawdzania napędu — ChromeOS pokazuje w tym
+/// miejscu wyłącznie nośniki wymienne, a katalogu i tak nie formatujemy.
+fn chromeos_shares(root: &Path) -> Vec<Medium> {
+    let mut media: Vec<Medium> = Vec::new();
+
+    for folder in CHROMEOS_REMOVABLE {
+        let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
+            continue;
+        };
+
+        for path in entries.flatten().map(|e| e.path()) {
+            let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+                continue;
+            };
+            // Ten sam nośnik pod obiema ścieżkami pokazujemy raz.
+            if !path.is_dir() || media.iter().any(|m| m.label == name) {
+                continue;
+            }
+
+            let (total_bytes, free_bytes) = match space_for(&path) {
+                Ok(space) => (space.total, space.free),
+                Err(e) => {
+                    tracing::warn!("Could not check the free space: {e}");
+                    (0, 0)
+                }
+            };
+
+            let id = path.display().to_string();
+            media.push(Medium {
+                drive_id: id.clone(),
+                id,
+                label: name,
+                mount_point: Some(path),
+                filesystem: None,
+                total_bytes,
+                free_bytes,
+                connection: None,
+                shared_folder: true,
+            });
+        }
+    }
+
+    media.sort_by(|a, b| a.id.cmp(&b.id));
+    media
+}
+
 pub async fn list_media() -> Result<Vec<Medium>> {
+    let mut media = match list_drives().await {
+        Ok(media) => media,
+        // Linux na Chromebooku nie musi mieć udisks2, a udostępnione katalogi
+        // działają bez niego.
+        Err(e) if is_chromeos() => {
+            tracing::warn!("Only folders shared by ChromeOS are listed: {e}");
+            Vec::new()
+        }
+        Err(e) => return Err(e),
+    };
+    media.extend(chromeos_shares(Path::new(CHROMEOS_ROOT)));
+
+    Ok(media)
+}
+
+/// Napędy, które zna udisks2. Montować i formatować wolno tylko je.
+async fn list_drives() -> Result<Vec<Medium>> {
     let connection = Connection::system().await.map_err(backend)?;
     let manager = ObjectManagerProxy::builder(&connection)
         .destination(SERVICE)
@@ -237,6 +313,7 @@ pub async fn list_media() -> Result<Vec<Medium>> {
             total_bytes,
             free_bytes,
             connection: prop::<String>(drive_props, "ConnectionBus").filter(|s| !s.is_empty()),
+            shared_folder: false,
         });
     }
 
@@ -251,7 +328,7 @@ pub async fn list_media() -> Result<Vec<Medium>> {
 /// odczytanym stanie — lista w interfejsie mogła się zestarzeć, a użytkownik
 /// mógł w międzyczasie zamontować coś systemowego.
 pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
-    let current = list_media().await?;
+    let current = list_drives().await?;
     if !current.iter().any(|m| m.id == medium.id) {
         return Err(Error::SystemDisk(medium.id.clone()));
     }
@@ -297,7 +374,15 @@ pub async fn format_exfat(medium: &Medium, label: &str) -> Result<()> {
 /// hasła — tak samo, jak robi to menedżer plików. Montujemy wyłącznie to, co
 /// przeszło sprawdzenie bezpieczeństwa na świeżej liście.
 pub async fn mount(medium: &Medium) -> Result<PathBuf> {
-    let current = list_media().await?;
+    // Udostępniony katalog jest już zamontowany i nie ma go wśród napędów.
+    if medium.shared_folder {
+        return medium
+            .mount_point
+            .clone()
+            .ok_or_else(|| Error::NotMounted(medium.id.clone()));
+    }
+
+    let current = list_drives().await?;
     let Some(fresh) = current.iter().find(|m| m.id == medium.id) else {
         return Err(Error::SystemDisk(medium.id.clone()));
     };
@@ -356,4 +441,51 @@ async fn remount(filesystem: &FilesystemProxy<'_>) {
     }
 
     tracing::warn!("Medium formatted but not mounted");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_shared_by_chromeos_are_listed() {
+        let root = tempfile::tempdir().unwrap();
+        let removable = root.path().join("shared/removable");
+        std::fs::create_dir_all(removable.join("HYUNDAI")).unwrap();
+        // Zwykły plik to nie nośnik.
+        std::fs::write(removable.join("notatka.txt"), "x").unwrap();
+        // Udostępniony folder z dysku Chromebooka też nie.
+        std::fs::create_dir_all(root.path().join("MyFiles/Downloads")).unwrap();
+
+        let media = chromeos_shares(root.path());
+
+        assert_eq!(media.len(), 1);
+        assert_eq!(media[0].label, "HYUNDAI");
+        assert_eq!(media[0].mount_point, Some(removable.join("HYUNDAI")));
+        assert!(media[0].shared_folder);
+        assert!(media[0].total_bytes > 0);
+    }
+
+    #[test]
+    fn both_chromeos_paths_are_read_and_a_drive_is_listed_once() {
+        let root = tempfile::tempdir().unwrap();
+        for path in ["shared/removable/A", "removable/A", "removable/B"] {
+            std::fs::create_dir_all(root.path().join(path)).unwrap();
+        }
+
+        let mut names: Vec<_> = chromeos_shares(root.path())
+            .into_iter()
+            .map(|m| m.label)
+            .collect();
+        names.sort();
+
+        assert_eq!(names, ["A", "B"]);
+    }
+
+    #[test]
+    fn without_chromeos_nothing_is_added() {
+        let root = tempfile::tempdir().unwrap();
+
+        assert!(chromeos_shares(&root.path().join("brak")).is_empty());
+    }
 }

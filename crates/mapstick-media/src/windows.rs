@@ -210,6 +210,7 @@ fn usable(disks: Vec<Disk>) -> Vec<Medium> {
                 total_bytes: partition.size,
                 free_bytes: partition.free,
                 connection: connection.clone(),
+                shared_folder: false,
             });
         }
     }

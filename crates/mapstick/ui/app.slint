@@ -79,6 +79,8 @@ export struct MediumRow {
     low-space: bool,
     /// Wiersza nie da się wybrać, dopóki nośnik nie zostanie sformatowany.
     disabled: bool,
+    /// Katalogu udostępnionego przez ChromeOS nie da się sformatować.
+    can-format: bool,
 }
 
 /// Krzyżyk z zawijanym opisem.
@@ -221,6 +223,8 @@ export component AppWindow inherits Window {
 
     // --- widok nośnika ---
     in property <[MediumRow]> media;
+    /// Linux na Chromebooku: nośnik trzeba najpierw udostępnić w ChromeOS.
+    in property <bool> chromeos: false;
     in property <bool> media-busy: false;
     in property <int> selected-medium: -1;
     in property <string> target-summary;
@@ -718,7 +722,13 @@ export component AppWindow inherits Window {
                         text: root.media-busy ? @tr("Looking for media…") : @tr("No removable medium found.");
                         opacity: 0.7;
                     }
-                    Text {
+                    if root.chromeos: Text {
+                        horizontal-alignment: center;
+                        text: @tr("In the Files app on your Chromebook, right-click the USB stick and choose\n“Share with Linux”, then press “Refresh”. Don't connect it to Linux as a USB device.");
+                        font-size: 12px;
+                        opacity: 0.55;
+                    }
+                    if !root.chromeos: Text {
                         horizontal-alignment: center;
                         text: @tr("Plug in a USB stick and press “Refresh”. Internal disks and disks\nholding an operating system are skipped on purpose.");
                         font-size: 12px;
@@ -820,7 +830,7 @@ export component AppWindow inherits Window {
                                         && !root.formatting;
                                     clicked => { root.remove-stale(i); }
                                 }
-                                DangerButton {
+                                if m.can-format: DangerButton {
                                     caption: @tr("Format as exFAT");
                                     enabled: !root.downloading && !root.copying
                                         && !root.formatting;
@@ -1039,7 +1049,8 @@ export component AppWindow inherits Window {
             text: root.status;
             font-size: 12px;
             color: root.status-is-error ? #d05050 : #808080;
-            overflow: elide;
+            // Porady bywają dłuższe niż okno; ucięte do niczego się nie nadają.
+            wrap: word-wrap;
         }
     }
 

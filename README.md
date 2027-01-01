@@ -157,6 +157,10 @@ server reports is often zero or wrong.
 - **Linux** (udisks2 + polkit) and **Windows 10/11**. Without a working
   graphics driver (some virtual machines, Remote Desktop, Linux on a
   Chromebook) MapStick switches to a software renderer by itself.
+- **Chromebook** (Linux development environment). Linux can't mount or format
+  USB sticks there, ChromeOS does that. Format the stick as exFAT in the Files
+  app, right-click it, choose **Share with Linux** and press **Refresh** in
+  MapStick. Don't connect the stick to Linux as a USB device.
 - **macOS**, as a `.dmg` image. It lists the USB and SD card volumes mounted
   under `/Volumes`, lets you pick one and can erase it to exFAT. Internal
   disks, disk images and external SSDs on PCIe/Thunderbolt are never offered.

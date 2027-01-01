@@ -820,3 +820,19 @@ msgstr "Zu wenig Speicherplatz"
 #: ui/app.slint
 msgid "This is a large drive (over 256 GiB), more likely a data disk than a USB stick. Make sure it is the right one."
 msgstr "Dies ist ein großes Laufwerk (über 256 GiB), eher ein Datenträger als ein USB-Stick. Stellen Sie sicher, dass es das richtige ist."
+
+#: rust
+msgid "ready, as long as it is exFAT (MapStick can't check that here)"
+msgstr "bereit, sofern exFAT (MapStick kann das hier nicht prüfen)"
+
+#: rust
+msgid "Could not mount {}. On a Chromebook, don't connect the USB stick to Linux: right-click it in the Files app, choose “Share with Linux” and press “Refresh” here."
+msgstr "{} konnte nicht eingehängt werden. Auf einem Chromebook den USB-Stick nicht mit Linux verbinden: in der App „Dateien“ mit der rechten Maustaste anklicken, „Mit Linux teilen“ wählen und hier auf „Aktualisieren“ klicken."
+
+#: rust
+msgid "Could not format {}. On a Chromebook, format the USB stick as exFAT in the Files app, then right-click it there, choose “Share with Linux” and press “Refresh” here."
+msgstr "{} konnte nicht formatiert werden. Auf einem Chromebook den USB-Stick in der App „Dateien“ als exFAT formatieren, dort mit der rechten Maustaste anklicken, „Mit Linux teilen“ wählen und hier auf „Aktualisieren“ klicken."
+
+#: ui/app.slint
+msgid "In the Files app on your Chromebook, right-click the USB stick and choose\n“Share with Linux”, then press “Refresh”. Don't connect it to Linux as a USB device."
+msgstr "Klicken Sie auf dem Chromebook in der App „Dateien“ mit der rechten Maustaste auf den USB-Stick,\nwählen Sie „Mit Linux teilen“ und dann hier „Aktualisieren“. Verbinden Sie ihn nicht als USB-Gerät mit Linux."
