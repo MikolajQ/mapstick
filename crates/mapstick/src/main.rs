@@ -40,6 +40,8 @@ mod i18n;
 mod instance;
 mod link;
 mod schedule;
+#[cfg(target_os = "linux")]
+mod software_gl;
 mod stale;
 mod vin;
 mod watch;
@@ -3274,6 +3276,9 @@ fn main() -> Result<()> {
     }
 
     let ui = AppWindow::new()?;
+
+    #[cfg(target_os = "linux")]
+    software_gl::avoid(&ui);
 
     // Slint tłumaczy napisy z .slint po tym samym kodzie języka, którego
     // właśnie ustaliliśmy dla napisów budowanych w Rustcie — inaczej okno

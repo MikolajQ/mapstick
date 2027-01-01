@@ -154,10 +154,10 @@ server reports is often zero or wrong.
 
 - Interface in **English, Polish, German, French, Spanish, Brazilian
   Portuguese and Korean**, following the system language.
-- **Linux** (udisks2 + polkit) and **Windows 10/11**. On Windows without a
-  working OpenGL 2 driver (some virtual machines, Remote Desktop) MapStick
-  switches to a software renderer by itself.
-- **macOS** builds from source. It lists the USB and SD card volumes mounted
+- **Linux** (udisks2 + polkit) and **Windows 10/11**. Without a working
+  graphics driver (some virtual machines, Remote Desktop, Linux on a
+  Chromebook) MapStick switches to a software renderer by itself.
+- **macOS**, as a `.dmg` image. It lists the USB and SD card volumes mounted
   under `/Volumes`, lets you pick one and can erase it to exFAT. Internal
   disks, disk images and external SSDs on PCIe/Thunderbolt are never offered.
   Neither are drives that hold a system or a backup, even when nothing on them
