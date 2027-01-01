@@ -261,7 +261,9 @@ falling back to cron or a login autostart entry.
 Download `MapStick-<version>-macos-universal.dmg` from the
 [latest release](https://github.com/MikolajQ/mapstick/releases/latest), open it
 and drag MapStick to Applications. It runs on both Apple Silicon and Intel Macs.
-MapStick lists your USB sticks and SD cards, as on the other systems.
+MapStick lists your USB sticks and SD cards, as on the other systems. macOS may
+ask whether MapStick can access files on a removable volume: allow it, otherwise
+MapStick can't write to the drive.
 
 The app is not notarized, so Gatekeeper blocks the first launch. After the
 blocked attempt, go to **System Settings → Privacy & Security** and click

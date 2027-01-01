@@ -267,7 +267,9 @@ Pobierz `MapStick-<wersja>-macos-universal.dmg` z
 [najnowszego wydania](https://github.com/MikolajQ/mapstick/releases/latest),
 otwórz go i przeciągnij MapStick do Programów. Działa zarówno na Macach z Apple
 Silicon, jak i z Intelem. MapStick pokazuje pendrive'y i karty SD tak jak na
-pozostałych systemach.
+pozostałych systemach. macOS może zapytać, czy MapStick ma mieć dostęp do plików
+na woluminie wymiennym: trzeba się zgodzić, inaczej program nie zapisze niczego
+na nośniku.
 
 Aplikacja nie jest notaryzowana, więc Gatekeeper zablokuje pierwsze
 uruchomienie. Po zablokowanej próbie wejdź w **Ustawienia systemowe →
