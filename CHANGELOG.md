@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.4
 
 - macOS: MapStick lists mounted USB and SD card volumes under `/Volumes`, lets
   you choose one and can erase it to exFAT. Internal disks, disk images,
