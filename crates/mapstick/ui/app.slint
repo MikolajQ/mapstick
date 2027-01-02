@@ -870,7 +870,7 @@ export component AppWindow inherits Window {
                             clicked => { root.start-download(); }
                         }
                         if root.paused && !root.downloading && !root.copying: Button {
-                            width: 150px;
+                            width: max(150px, self.preferred-width);
                             height: 42px;
                             text: @tr("Cancel and clean up");
                             clicked => { root.abandon-download(); }
@@ -920,7 +920,7 @@ export component AppWindow inherits Window {
                             clicked => { root.cancel-download(); }
                         }
                         if root.downloading: Button {
-                            width: 150px;
+                            width: max(150px, self.preferred-width);
                             height: 42px;
                             text: @tr("Cancel and clean up");
                             clicked => { root.abandon-download(); }

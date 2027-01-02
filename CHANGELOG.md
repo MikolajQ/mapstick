@@ -27,6 +27,7 @@
   them or check that they are exFAT. When a stick is connected to Linux as a USB
   device instead, MapStick explains how to share it. Before, it only said "Not
   authorized to perform operation".
+- The "Cancel and clean up" button is now wide enough for its text.
 
 ## 0.1.3
 
